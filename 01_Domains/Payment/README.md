@@ -160,6 +160,7 @@ sequenceDiagram
     Payment webhooks from PayOS must be cryptographically verified. Handlers must be strictly idempotent; duplicate webhooks for the same order code must never result in duplicate coin credits.
 11. **Ledger Immutability:**
     The unified transaction ledger is append-only. Once recorded, entries cannot be modified or deleted.
+    Implementation note (2026-11-23, KAN-380, PR #164): every wallet movement goes through `pkg/ledger`, now written with sqlc queries instead of raw SQL. Lock order, idempotency keys, error codes and the public API are unchanged.
 
 ---
 

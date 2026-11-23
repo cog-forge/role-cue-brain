@@ -141,7 +141,7 @@ Backend implemented and merged; UI in progress; acceptance pending KAN-357. Rows
 
 FKs alone do not establish same owner/profile; two plpgsql triggers (the first in this schema) and the service's transactional checks do. Topic/bank regeneration is permitted only before any practice session, under the same profile guard as start. Do not delete/relabel used topics; account erasure deletes assessments, then interviews, then the Roadmaps (topics cascade), then profiles and JDs; deleting a Role Profile is refused (JD_IN_USE) while it has any interview. Points/status/progress are derived from valid practice results; event time controls the latest-five distinct-question window. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|field-level schema and worked examples]].
 
-## 5. Planned Marketplace Relationships — Decision 26 (Not Yet Implemented)
+## 5. Marketplace Relationships — Decision 26 (Applied by migration 000036, merged 2026-11-16)
 
 | Parent | Child | Target constraint / meaning |
 |---|---|---|
@@ -153,7 +153,18 @@ FKs alone do not establish same owner/profile; two plpgsql triggers (the first i
 
 No avatar_purchases/entitlement table, avatars.purchase_transaction_id, preview_path/source on assets, or transaction purpose/access_status/avatar_listing_id. Wallet movement+ledger+inventory grant must commit together, using existing idempotency_key to prevent repeated charges. Ownership for use comes from inventory, not description parsing. A deleted copy has no free restore entitlement; shared file cleanup must preserve all remaining avatar/listing references. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the approved limits and engineering contract]].
 
-## 6. Interview Behavior Guideline Relationships — Decision 27
+## 6. Interview Setup Relationships — Decision 6 (Applied by migration 000037, merged 2026-11-23, KAN-231)
+
+| From | To | Cardinality | On delete | Integrity |
+|---|---|---|---|---|
+| RoleProfile (`role_profiles`) | InterviewSetup (`interview_setups.role_profile_id`) | `1 : 0..1` (unique) | `CASCADE` | Practice setup; CHECK practice ⇔ `role_profile_id` set |
+| Application (`applications`) | InterviewSetup (`interview_setups.application_id`) | `1 : 0..1` (unique) | `CASCADE` | Recruitment setup; CHECK recruitment ⇔ `application_id` set and no avatar or voice |
+| Avatar (`avatars`) | InterviewSetup (`interview_setups.avatar_id`) | `1 : 0..*` | `SET NULL` | Practice only; must be in the Candidate's own inventory and not on a blocked model (checked by the service) |
+| Voice (`voices`) | InterviewSetup (`interview_setups.voice_id`) | `1 : 0..*` | `SET NULL` | Practice only; must be active (checked by the service) |
+
+A setup is not an interview: `interviews` is unchanged and saving a setup moves no coins or slots. `environment` is a bounded string checked against the frontend catalog. A deleted avatar or voice turns into a `*_required` blocker, a blocked or deactivated one into `*_unavailable`.
+
+## 7. Interview Behavior Guideline Relationships — Decision 27
 
 | From | To | Cardinality | Integrity |
 |---|---|---|---|

@@ -63,10 +63,12 @@ This document records the ratified, long-lived product decisions that govern the
 ---
 
 ## 6. Configure Interview Session is a Composite Capability
-* **Decision:** `Configure Interview Session` is modeled as a single composite capability for a Candidate's Target JD practice interview, encompassing an available system 3D interviewer or eligible model from avatar inventory, an available Voice Profile, 3D room environment, difficulty, and duration.
-* **Rationale:** Breaking visual, vocal, environmental, and difficulty settings into separate top-level use cases adds unnecessary administrative overhead. The user configures their session in a cohesive wizard.
+* **Decision:** `Configure Interview Session` is modeled as a single composite capability for a Candidate's Target JD practice interview, encompassing an available system 3D interviewer or eligible model from avatar inventory, an available Voice Profile and a 3D room environment. Difficulty and duration are **not** setup choices (Settled 2026-11-18).
+* **Rationale:** Breaking visual, vocal and environmental settings into separate top-level use cases adds unnecessary administrative overhead. The user configures their session in a cohesive wizard.
 * **Rule:** Interview configuration is a unified setup step. An interview originating from a Recruiter Job Posting instead uses that Job Posting's company-defined 3D interviewer model and Voice Profile, which the Candidate cannot override; a recruitment start that names its own avatar or voice is refused.
   * **Practice Avatar & Voice Eligibility:** A practice session may use only a system 3D interviewer or an avatar in the Candidate's **own** inventory; another user's private avatar cannot be selected directly. Decision 26 adds a purchased copy in the buyer's own inventory after implementation, without opening access to the seller's private avatar row. The selected Voice Profile must be active (`voices.is_active`). No system avatar presets are currently persisted, so in practice the Candidate's own inventory avatars are the eligible models.
+  * **No Difficulty or Duration (Settled 2026-11-18):** the setup holds only avatar, voice and environment. Question count stays `interview.question_limit` (Decision 14) and there is no time limit chosen by the Candidate.
+  * **Saved Setup and Readiness (Implemented 2026-11-23, KAN-231, PR #165, migration 000037):** the setup is saved without starting an interview in `interview_setups`, one row per Role Profile (practice) or per Application (recruitment). `PUT` is a full replace; `GET` recomputes readiness from live data every time and reports blockers (unconfirmed profile, question bank not ready, missing or unavailable avatar or voice, unsupported environment, ineligible application, passed deadline, interview already started) instead of deleting stale values. Saving never starts an interview, charges coins or takes a recruitment slot. Recruitment saves only the environment; avatar and voice stay locked by the posting. The environment catalog lives in the frontend and the backend keeps a test-guarded copy. Deleting a profile or application deletes its setup; deleting an avatar or voice clears that choice. Open: the setup is not yet part of the account data export, `POST /interviews` does not yet re-check it, and the frontend wiring is in progress (KAN-231 UI).
 
 ---
 
@@ -180,6 +182,7 @@ This document records the ratified, long-lived product decisions that govern the
     * Each follow-up decision is bounded by `INTERVIEW_FOLLOW_UP_TIMEOUT` (default **5 s**, allowed 1–15 s). A timeout, a provider error or an invalid model output skips the follow-up and moves to the next core question.
     * The decision seam is `FollowUpDecider`. The default adapter is one LLM call with a strict, validated JSON output and an injection-resistant prompt that treats the Candidate's answer as untrusted data. Jev remains unselected and could become another adapter.
     * If the connection drops during a follow-up, an unanswered follow-up is neither stored nor replayed; on reconnect the interviewer asks the next core question.
+  * **Clef as the Decision Model (Implemented 2026-11-23, KAN-274, PR #166):** Clef, Cloudflare's decision model on Workers AI, can decide whether to ask a follow-up; it returns a probability and writes no text. At or above the threshold (default 0.5) the chat route only words the question; below it no chat call is made. Any Clef failure falls back to the chat route deciding as before, within the same live budget (Clef gets at most half of what is left). Off by default (`AI_FOLLOW_UP_DECISION_PROVIDER=clef` turns it on, model `clef-flash` by default); credentials `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` live only in env. The state sent is the same redacted, capped `untrusted_*` object as the chat decider; evaluation never uses Clef. Jev stays unselected. Details: `api/docs/ai-routing.md`.
 
 ---
 
@@ -295,7 +298,8 @@ The following entries distinguish ratified scope from unresolved implementation 
 * **Rule:**
   * Opt-in per task through configuration; unset tasks keep the existing Gemini behavior.
   * Product-owner target: Groq GPT-OSS-120B for extraction, bank and evaluation; GPT-OSS-20B for the live follow-up; Gemini as fallback; Groq vision (`qwen/qwen3.8-27b`) for scanned JDs later.
-  * Bedrock (verification and fallback) and Jev (evaluation and follow-up decision, KAN-274) are future adapters behind the same seams, not dependencies.
+  * Bedrock (verification and fallback) is a future adapter behind the same seams, not a dependency. Jev was not adopted; KAN-274 used Clef instead (Decision 14).
+  * **Bank quality checks (Implemented 2026-11-23, KAN-384, PR #166):** every bank rejects near-duplicate questions (token Jaccard, default 0.7, no model). Roadmap banks also ask Clef, batched, whether each question tests its own topic (model `clef`, threshold 0.5, on by default, `AI_QUESTION_BANK_CHECK_TOPIC_PROVIDER=off` disables it). The topic check fails open: missing Cloudflare credentials only log a warning and any Clef error keeps the batch unchanged. Product rules (5 distinct questions per topic, 8 core, 5 coins) are unchanged.
   * Provider responses must pass the existing validators; prompts, answers and keys are never logged.
 
 ---
@@ -351,6 +355,9 @@ The following entries distinguish ratified scope from unresolved implementation 
 
 ## 25. Per-Role-Profile Learning Roadmap (Agreed 2026-11-07; Implementation Pending)
 
+> [!note] Implementation status 2026-11-23
+> UI merged 2026-11-16 (PR #159), resilient bank generation and grading against transient LLM failures merged 2026-11-16 (KAN-382/383, PR #161), bank quality checks merged 2026-11-23 (KAN-384, PR #166, see Decision 21). API-level acceptance of KAN-357 ran on 2026-11-16; a manual end-to-end test through the UI is still pending before release.
+>
 > [!note] Implementation status 2026-11-14 (the decision text below is not rewritten)
 > Backend implemented and merged 2026-11-13 (migration 000035; read API, generation, retry/regenerate, practice start with `focus_item_id`, assessment linking, `roadmap.catchup` job, privacy handling). UI is in progress and end-to-end acceptance is pending KAN-357, so the feature is **not released**. The heading text is kept so existing links stay valid. Implementation notes, the decisions recorded on 2026-11-13 and the spec → task → test traceability are in [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|the spec, section 13]]. The closing sentence of the Source bullet ("agreed future behavior, not applied migrations") described the state on 2026-11-07 and is superseded by this note.
 
@@ -365,6 +372,9 @@ The following entries distinguish ratified scope from unresolved implementation 
 * **Source:** [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Detailed Vietnamese spec and worked examples]]. The formal SRS/UC/ERD must be reconciled during implementation; frozen IDs/count are not silently renumbered. This decision records agreed future behavior, not applied migrations or completed implementation.
 
 ## 26. Minimal Moderated Avatar Marketplace (Agreed 2026-11-07; Implementation Pending)
+
+> [!note] Implementation status 2026-11-23 (the heading is kept so existing links stay valid)
+> Implemented and merged 2026-11-16 to 2026-11-18: assets and migration 000036 (PR #155, `avatars.model_path` moved into `avatar_assets`), coin transfer primitive (#156), seller, admin and catalog listing APIs (#157), checkout (#158), shared-asset erasure and COIN trade finance (#160), and the full Marketplace UI (#163). Open: preview images captured by the seller (KAN-381; every listing shows a default image meanwhile), end-to-end acceptance (KAN-375) and formal documentation (KAN-376). Coin movements go through `pkg/ledger`, which uses sqlc since 2026-11-23 (KAN-380, PR #164) with unchanged behavior.
 
 * **Decision:** Candidates and Recruiters may list their own distributable avatar for Admin review, browse approved listings and buy a non-exclusive copy into their own inventory. Seller retains the original. Admin moderates but has no inventory/wallet and does not author an asset catalog. Supersedes Decision 10 and extends Decisions 6/7/8/15 only as stated here.
 * **Money:** Use coins, seller receives the full price, no Marketplace fee/cash-out in MVP. Debit buyer, credit seller, record one COIN transaction and grant one buyer-owned avatar in the same DB transaction. Same-intent retry must not charge/grant twice; no PayOS call except separate existing coin top-up.

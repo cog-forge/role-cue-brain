@@ -95,9 +95,11 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
   * **Adaptive Questioning Dialogue:** Analyzes candidate answers against the interview context to evaluate turns and generate bounded follow-up questions.
   * **Multi-Dimensional Evaluation:** Evaluates full session transcripts against the session snapshot's evaluation configuration across technical competencies.
 * **Follow-Up Decision Seam (KAN-56, 2026-11-03):** follow-up decisions go through `FollowUpDecider`. The default adapter is one LLM call with a strict JSON schema that is validated, in English, with an injection-resistant prompt that treats the answer as untrusted data. Logs carry only the outcome, a classified failure reason and the duration, never the answer or the prompt. Measured at 1.0–4.4 s per decision; the Gemini free tier often returns 503/504, and the turn then simply skips the follow-up.
-* **Unresolved Decision Provider / Jev Status:**
+* **Decision Provider: Clef (KAN-274, PR #166, merged 2026-11-23; Decision 14):**
   * Deciding whether to ask a follow-up and generating follow-up question wording are distinct responsibilities.
-  * **Jev/TypeSafe is tentative, NOT selected.** No specific external vendor or standalone decision service has been ratified. The integration layer does not mandate a dedicated decision-provider SDK or lock follow-up decisions to a single vendor.
+  * Clef (Cloudflare Workers AI decision model, `POST /client/v4/accounts/{id}/ai/run/@cf/cloudflare/<model>`) can decide; the chat route then only words the question. Off by default; any Clef failure falls back to the chat decider. Credentials `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_API_TOKEN` in env only. Logs hold model, duration, outcome, rounded probability and token counts, never state or answers. Pricing checked 2026-11-18: `clef-flash` $0.038 and `clef` $0.24 per million input tokens, output free, 10,000 free neurons per day. The model page states zero data retention.
+  * Clef also checks Roadmap bank questions for topic fit (KAN-384, on by default, fail-open; Decision 21).
+  * **Jev/TypeSafe was not adopted.**
 * **Admin Interview Behavior Guidelines (Ratified 2026-10-20):**
   * Admin-authorized guidelines influence the intended behavior of the AI interviewer. This mandatory capability does not imply unrestricted raw LLM system-prompt editing, provider configuration management, administrative overrides of posting weights or historical evaluation results, runtime toggles, or pricing administration. Fields, persistence and versioning are settled by Decision 27 and implemented (KAN-276); the integration mechanism is fixed prompt sentences inserted into the follow-up decider's system message only, never user-authored text. Completed historical results remain unchanged (Decision 16; [[01_Domains/Administration/README|Administration Domain]]).
 * **Fault Handling:**
@@ -113,7 +115,7 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
     * Gemini as the fallback.
   * Groq uses the OpenAI-compatible API in JSON mode. A 429 falls through immediately to the next entry, and the existing validators decide acceptance.
   * The bank is generated in batches of at most 10 to fit the Groq Free limits (30 requests/min, 8K tokens/min, 200K tokens/day per model).
-  * Bedrock and Jev (KAN-274, TypeSafe) are deferred. Details: `api/docs/ai-routing.md` in the code repository.
+  * Bedrock is deferred; Jev was replaced by Clef (KAN-274). Details: `api/docs/ai-routing.md` in the code repository.
 * **Learning Roadmap generation (KAN-343/344/347, merged 2026-11-13; Decision 25):**
   * Topic generation (one call, 4–8 topics from confirmed requirements, seniority and the refinement note), the Roadmap bank (batches that owe each topic its quota) and the focused-practice top-up (one call before the charge) all use the **question bank route** (`AI_QUESTION_BANK_*`); there is no separate Roadmap AI task and no new provider.
   * Prompts follow the existing untrusted-data rules: free text is cleaned, capped and fenced, replies are decoded strictly, and the backend assigns ids and positions. No candidate answer or score is sent to the topic step. Scoring and progress are computed in Go, with no AI call after a session.
@@ -185,6 +187,8 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
   * Asynchronous queue-based dispatch; failures in email delivery must never block core transactional API flows.
   * **Decoupling Invariant for Account Locks:** The database status transition (`is_locked`, `lock_reason`) executes immediately and independently of email transmission. A failure in the external email service must never roll back or block an administrative lock or unlock action.
 
-## Planned Marketplace Asset and Payment Reuse — Decision 26
+## Marketplace Asset and Payment Reuse — Decision 26
+
+> [!note] Implemented and merged 2026-11-16 to 2026-11-18 (PRs #155 to #158, #160, #163); the paragraph below was written before implementation and still holds. Seller preview images (KAN-381) are not built yet.
 
 The approved Marketplace reuses current VRM conversion/rendering/storage and internal coin wallets; it adds no new payment provider or asset-creation vendor. PayOS remains coin top-up only. Asset storage is resolved via avatar_assets, with separate owned inventory rows for buyers. Transactions keep their schema and human-readable description; no vendor API is called inside coin settlement. Rights to distribute any source asset must be established before live sales; product approval alone does not grant vendor rights. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the agreed scope]] (implementation pending).

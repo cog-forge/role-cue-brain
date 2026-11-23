@@ -9,7 +9,9 @@ aliases:
 
 # Avatar Marketplace Domain
 
-> [!important] Agreed 2026-11-07 — implementation pending
+> [!note] Implemented and merged 2026-11-16 to 2026-11-18 (PRs #155 to #158, #160, #163). Open: seller preview images (KAN-381), end-to-end acceptance (KAN-375), formal documentation (KAN-376).
+
+> [!important] Agreed 2026-11-07 — implementation pending (original status, kept for history)
 > [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Detailed Vietnamese MVP specification]] is the source of truth. Decision 26 supersedes the old Marketplace exclusion; this is approved future scope, not a claim that application main already implements it.
 
 Candidates and Recruiters list their own distributable avatars for Admin review, browse approved listings, and purchase a copy into their own inventory using coins. Seller retains the original and receives the full price; no fee or cash-out in MVP. Admin moderates listings, without owning an avatar inventory or wallet.
