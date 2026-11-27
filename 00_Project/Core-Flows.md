@@ -35,7 +35,7 @@ flowchart TD
     F --> G["Configure Interview Session<br/>(Saved avatar, voice, and room)"]
     G --> H["Readiness & Session Start<br/>(Audio test; Practice fee debited from Coin Wallet)"]
     H --> I["Live 3D Virtual Interview Simulation<br/>(Random x core questions + bounded follow-ups)"]
-    I --> J["Multi-Dimensional Evaluation Report<br/>(Scored against assigned questions; Radar chart & Roadmap)"]
+    I --> J["Multi-Dimensional Evaluation Report<br/>(Question feedback, metric and overall scores; Roadmap update)"]
 ```
 
 ### Step-by-Step Breakdown

@@ -114,7 +114,7 @@ flowchart TD
 4. **Embedded Avaturn Free Iframe Boundary:**
    RoleCue embeds the free Avaturn iframe directly. Avaturn owns capture instructions, photo collection, validation and retakes, preview generation, customization, and final GLB generation. RoleCue does not orchestrate these steps through Avaturn Pro APIs or backend reconstruction calls.
 5. **VRM is the Production Artifact:**
-   RoleCue receives Avaturn's final GLB as an intermediate payload, converts it to standardized VRM, persists the VRM asset, and associates it with the owning user (`user_id`).
+   RoleCue receives Avaturn's final GLB as an intermediate payload, converts it to standardized VRM, persists the VRM file on an `avatar_assets` row, and creates an `avatars` row in the owner's inventory (`inventory_id`, `asset_id`; migration 000036).
 6. **Minimal Marketplace Extension (Decision 26):**
    The former Marketplace exclusion is superseded. Candidate/Recruiter sellers can publish moderated listings and buyers receive owned avatar copies using coins. No cash-out, fee engine, resale or purchase entitlement manager; existing private avatar flow remains.
 7. **Admin Governance Boundary:**
@@ -134,7 +134,7 @@ flowchart TD
 * **[[01_Domains/Payment/README|Payment Domain]]:**
   Debits coins (1 coin per slot) through the shared ledger when purchasing additional avatar storage capacity slots; avatar creation itself is not charged.
 * **[[01_Domains/Auth/README|Auth Domain]]:**
-  Personal avatars are associated with the authenticated user (`user_id`) for Candidates and Recruiters. Admin accounts do not possess personal avatars.
+  Personal avatars belong to the authenticated user's inventory (`inventories.user_id` → `avatars.inventory_id`) for Candidates and Recruiters. Admin accounts do not possess personal avatars.
 * **[[01_Domains/Administration/README|Administration Domain]]:**
   Administrators manage the active catalog of Voice Profiles sourced from external TTS providers.
 

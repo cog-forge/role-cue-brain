@@ -90,7 +90,7 @@ sequenceDiagram
     PayOS-->>Pay: Checkout URL
     Pay-->>User: Redirect to PayOS Portal
     User->>PayOS: Complete Real-Money Payment
-    PayOS->>Pay: POST /payments/webhook (Cryptographically Signed)
+    PayOS->>Pay: POST /wallet/webhook/payos (Cryptographically Signed)
     Pay->>Pay: Verify Webhook Signature
     Pay->>DB: Update Transaction Status = SUCCESS
     Pay->>DB: Credit Coins to User Personal Wallet (Unified Transaction)

@@ -24,13 +24,13 @@ Provide secure, reliable identity verification and authorization for all users. 
 
 ## 2. Core Concepts
 
-* **User (`users`):** The foundational identity record containing `id`, `name`, `email`, `email_verified`, `role` (`candidate`, `recruiter`, `admin`), `is_locked`, `lock_reason`, `lock_expires_at`, `two_factor_enabled`, `company_name`, `company_website`, and `onboarding_status`.
+* **User (`users`):** The foundational identity record containing `id`, `name`, `email`, `email_verified`, `role` (`candidate`, `recruiter`, `admin`), `is_locked`, `lock_reason`, `lock_expires_at`, `two_factor_enabled`, `company_name`, `company_website`, `onboarding_status`, `image` and `profile_photo_key` (migration 000038).
 * **Better Auth Accounts (`accounts`):** Stores provider credentials, OAuth tokens, and salted password hashes linked to `users.id`.
 * **Better Auth Single Session Authority (`sessions`):**
   * Manages active authenticated sessions via secure HTTP cookies (`.session_token`).
   * Stores `token`, `expires_at`, `ip_address`, `user_agent`, and `user_id`.
   * **Canonical Architecture:** "Single session" means **one session authority**: Better Auth sessions are the only session model in RoleCue. There is **no legacy JWT access/refresh token pair**, JWT exchange, or custom Go session/refresh-token layer. It does **not** mean one session per user: a user may hold several concurrent sessions (for example on different devices or browsers), each a separate `sessions` row.
-  * **Session Lifetime:** Sessions last 14 days and are renewed by activity (one-day update age); the session cookie cache is disabled, so every verification reads current session state.
+  * **Session Lifetime:** Sessions last 14 days by default (`AUTH_SESSION_MAX_AGE_DAYS`, 1–90) and are renewed by activity (one-day update age); the session cookie cache is disabled, so every verification reads current session state.
   * **Authority Boundary:** Better Auth owns identity, credentials, and sessions. Go verifies the Better Auth session and independently enforces RoleCue business authorization, current roles, ownership, and account-lock rules; Go does not own a second session model.
 * **Verifications & 2FA (`verifications`, `two_factors`):**
   * `verifications`: Stores verification identifiers, values, and expiration for email verification.
@@ -143,7 +143,7 @@ flowchart TD
    * When an Administrator marks an account as locked (`is_locked = true`), Go API middleware immediately denies all subsequent requests, returning `403 Forbidden`.
    * **Lock/Unlock Email Notification:** Locking or unlocking an account produces a transactional email notification through the configured Email Provider.
    * **Delivery Decoupling:** Successful database status transitions must **never** depend on successful email delivery; email failures do not roll back the lock/unlock state transition.
-   * **Session Revocation:** Locking an account revokes all of its sessions; unlocking never revives them. A successful password reset also revokes all of the user's sessions.
+   * **Session Revocation:** Locking an account revokes all of its sessions; unlocking never revives them. A successful password reset also revokes all of the user's sessions. A password change ends every other session: the auth service forces `revokeOtherSessions` instead of trusting the client.
 4. **Email Uniqueness:** Email addresses are normalized to lowercase and must be strictly unique across all accounts in `users`.
 5. **No Anonymous Privilege Escalation:** Guests have zero access to authenticated candidate, recruiter, or admin operations.
 6. **Role Isolation & Ownership Boundaries:** A Candidate cannot access Recruiter management endpoints; a Recruiter cannot access Candidate practice resources without an authorized Candidate account. Candidates and Recruiters hold personal coin wallets and avatar inventories; Administrators have neither. Recruitment recordings and transcripts are private to the owning Recruiter; Candidates cannot access recruitment transcripts during recruitment, and Administrators do not have access by inference.

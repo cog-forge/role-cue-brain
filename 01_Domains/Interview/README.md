@@ -57,6 +57,7 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
     * The Candidate sees upload states (recording, uploading, retrying, ready, failed) and their own `record_status`, but never a replay.
     * Upload failures retry and finally end `failed`; the interview is never cancelled for it.
     * The recording is kept 90 days after the Application's final decision, then deleted by a System Handler job using `applications.decided_at`.
+    * Separate personal-data retention passes (KAN-281) are off by default (`RETENTION_ENABLED=false`). When on, they delete the CV file of an Application rejected at the CV stage after `RETENTION_CV_DAYS` (default 180) and clear answer and per-turn feedback text of interviews completed `RETENTION_TRANSCRIPT_DAYS` ago (default 365). Questions, positions and scores stay. Details: `docs/privacy-controls.md` in the code repository.
 * **Persistent Session Question Mapping (`interview_questions`):**
   The questions assigned to an interview are explicitly persisted in `interview_questions`, linking each session turn position (`(interview_id, position)`) to its source `core_question_id REFERENCES core_questions(id)`. This relational link guarantees that historical sessions remain permanently traceable and reproducible without requiring an unnormalized `blueprint_snapshot` column.
 * **Conversational Turns (`conversation_turns`):**
@@ -64,10 +65,10 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
   * `position` is the conversation order. `kind` is `core` or `follow_up`. `question_number` is the core question a turn belongs to; it is derived from turn order and not stored, assuming a follow-up always directly follows its core question.
   * A follow-up turn is stored only once it has an answer. Progress is counted in core questions ("Question N of x · Follow-up").
 * **Adaptive Question Loop:**
-  During simulation, the runtime samples a random set of $x$ core questions from the bank and may ask bounded follow-ups based on the candidate's answers and interview context.
+  At start, the runtime freezes $x$ core questions from the bank (metric coverage first, then random fill; rule 8) and may ask bounded follow-ups based on the candidate's answers and interview context.
   * Deciding whether to follow up and generating follow-up question wording are distinct responsibilities.
   * **Implemented (KAN-56, 2026-11-03; Decision 14):** $x$ = `interview.question_limit` (8); at most `INTERVIEW_FOLLOW_UP_LIMIT` (default 1) follow-ups per core question. Each decision has a 5 s timeout, and any failure moves to the next core question. While transitioning, the engine runs the follow-up decision before the next turn; it adds about 1–4 s.
-  * Coverage policy and handling of a bank smaller than $x$ remain open product decisions.
+  * The coverage policy is settled by Decision 24 (rule 8). Handling of a bank smaller than $x$ remains an open product decision.
   * Follow-up decisions use the configured chat route or the optional Clef decision adapter (Decisions 14 and 21).
 
 ---
@@ -105,22 +106,22 @@ stateDiagram-v2
         CONSUME_RECRUITER_SLOT --> READY
     }
 
-    READY --> CORE_QUESTION_SELECTION: Session starts / Random x core questions selected
+    READY --> CORE_QUESTION_SELECTION: Session starts / x core questions frozen (coverage first, then random)
     CORE_QUESTION_SELECTION --> INTERVIEWER_SPEAKING: Deliver question (Core or Bounded Follow-up)
     INTERVIEWER_SPEAKING --> LISTENING: TTS audio & viseme articulation finish / Mic active
-    LISTENING --> PROCESSING_ANSWER: VAD detects speech end / whole answer sent to STT
+    LISTENING --> PROCESSING_ANSWER: Candidate ends the answer (or 3-minute limit) / whole answer sent to STT
 
     state QuestionLoopDecision <<choice>>
     PROCESSING_ANSWER --> QuestionLoopDecision: Evaluate Answer + Context
     QuestionLoopDecision --> INTERVIEWER_SPEAKING: Ask bounded follow-up OR next core question
-    QuestionLoopDecision --> COMPLETED: Core questions finished or horizon reached
+    QuestionLoopDecision --> COMPLETED: Core questions finished, Leave or abandonment
 
     COMPLETED --> [*]: Stored answers passed to Evaluation
 ```
 
 ### Turn Orchestration Loop:
-The live runtime (KAN-52) implements this loop over a WebSocket; the authoritative message contract is `docs/interview-ws-protocol.md` in the code repository. The server drives the states, the socket never charges or creates a session, each answer is one recording of at most 3 minutes (or a typed fallback), and speech-to-text sits behind a `Transcriber` boundary that transcribes one complete answer per turn, with no partial or streaming transcript. `main` ships only the development fake; an Azure Speech provider exists on the `dev/azure-stt` branch for end-to-end runs; local Whisper is KAN-55 (Khang).
-1. **Core Question Sampling:** At session start, the runtime samples a random set of $x$ core questions from the Blueprint's question bank.
+The live runtime (KAN-52) implements this loop over a WebSocket; the authoritative message contract is `docs/interview-ws-protocol.md` in the code repository. The server drives the states, the socket never charges or creates a session, each answer is one recording of at most 3 minutes (or a typed fallback), and speech-to-text sits behind a `Transcriber` boundary that transcribes one complete answer per turn, with no partial or streaming transcript. The development fake is the default (`INTERVIEW_STT_PROVIDER=fake`); Azure AI Speech fast transcription is on `main` since PR #147 (`INTERVIEW_STT_PROVIDER=azure`). The browser's voice-activity meter is UX only and never ends a turn: the Candidate ends the answer and the recorder stops at 3:00.
+1. **Core Question Sampling:** At session start, the runtime freezes $x$ core questions from the Blueprint's question bank, covering the active metrics first and filling the rest randomly (rule 8).
 2. **Question Delivery:** TTS synthesizes the interviewer's speech with synchronized facial blend-shape visemes.
 3. **Candidate Answer:** The Candidate answers by voice. The browser sends recorded answer chunks over the WebSocket. The API passes the complete answer to the configured transcriber.
 4. **Adaptive Follow-Up Analysis:** The runtime analyzes the Answer against the Interview Context to determine whether to trigger a bounded follow-up or proceed to the next core question. Deciding whether to follow up and generating follow-up wording are decoupled responsibilities without premature vendor lock-in.
