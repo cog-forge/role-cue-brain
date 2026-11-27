@@ -14,15 +14,10 @@ aliases:
 
 This document maps the primary business entities of the RoleCue platform and illustrates their conceptual relationships, multiplicities, and boundaries.
 
-> [!NOTE]
-> The frozen RoleCue Use Case Diagram and the RoleCue ERD (named `RoleCue`) are authoritative.
-> **ERD reconciliation (2026-10-27):** The ERD below was reconciled with the implemented schema (shared migrations `000001` through `000013`). It adds the additive columns and constraints introduced after the original frozen ERD (onboarding status, inventory constraints, Role Profile workflow and requirement classification, the metrics seed, interview session state, and question-bank review submission) and corrects attribute types and cardinalities to match the implementation.
-> Conceptual models and entity names in this document illustrate domain relationships and business invariants conforming strictly to that contract. RoleCue does not redesign payment models or invent missing business rules. Explicitly ratified scope extensions are documented separately from the implemented baseline.
+> [!note] Conceptual model and applied schema
+> The main diagram shows core entities and selected fields. Sections 3–7 describe the applied rubric, Roadmap, Marketplace, guideline and saved setup relationships. For physical columns and constraints, use the [application migrations](https://github.com/cog-forge/rolecue/tree/31903339b2be06a64299b3e4e0ac8e74b893f70a/api/migrations). The frozen academic ERD and Use Case Diagram are reference artifacts for the report.
 
 ---
-
-> [!note] New agreed target model, 2026-11-07
-> The diagram below remains the implemented baseline. Decision 24 adds a rubric extension, shown separately at the end so proposed tables are not mistaken for applied migrations. See [[01_Domains/Evaluation/Scoring-Rubrics-Spec|the detailed spec]].
 
 ## 1. Conceptual Entity-Relationship Model
 
@@ -165,7 +160,7 @@ classDiagram
         +UUID id
         +UUID inventory_id
         +String name
-        +String model_path
+        +UUID asset_id
         +String personality
         +Timestamp created_at
         +Timestamp updated_at
@@ -213,6 +208,7 @@ classDiagram
         +UUID candidate_id
         +String cv_path
         +Timestamp interview_deadline
+        +Timestamp decided_at
         +ApplicationStatus status
         +String reject_reason
         +Timestamp created_at
@@ -226,7 +222,7 @@ classDiagram
         +UUID application_id
         +UUID avatar_id
         +UUID voice_id
-        +Integer score
+        +Decimal score
         +String feedback
         +String record_path
         +String record_status
@@ -256,7 +252,7 @@ classDiagram
         +UUID id
         +UUID interview_id
         +UUID metric_id
-        +Integer score
+        +Decimal score
     }
 
     %% Relationships
@@ -315,7 +311,7 @@ classDiagram
 * **`Requirement` (`requirements`):** One extracted requirement of a JD (`jd_id`, `name`, `target`, `evidence_text`). Classified by `kind` (`skill`, `technology`, `domain_knowledge`), optional `category` (`programming_language`, `framework`, `database`, `tool`, `technology`, `other`), and optional `type` (`required`, `preferred`). Confirmed requirements are the input to question-bank generation.
 * **`RoleProfile` (`role_profiles`):** Candidate practice profile instance linking a candidate (`candidate_id REFERENCES users(id)`) to exactly one target job description (`jd_id UNIQUE REFERENCES job_descriptions(id)`), with a `title` and workflow `status` (`draft`, `analyzing`, `review`, `confirmed`). A Role Profile exists only for Candidate self-practice; Recruiters have no Role Profile.
 * **`CoreQuestion` (`core_questions`):** The persistent question bank. "Interview Blueprint" is a conceptual product term only; there is no Blueprint database table. Stores core questions linked to `job_descriptions.id` (`jd_id REFERENCES job_descriptions(id)`).
-* **`Interview` (`interviews`):** Concrete interview execution (practice or recruitment). Captures `type` (`practice` or `recruitment`), nullable `role_profile_id REFERENCES role_profiles(id)`, `record_path`, integer `score`, `feedback`, `avatar_id REFERENCES avatars(id)`, and `voice_id REFERENCES voices(id)`. The live runtime adds nullable `provider_voice_id`, frozen at the first delivered turn (the session's voice, or the default `en-US-JennyNeural`), so a later voice change never alters a past session (migration `000018`).
+* **`Interview` (`interviews`):** Concrete interview execution (practice or recruitment). Captures `type` (`practice` or `recruitment`), nullable `role_profile_id REFERENCES role_profiles(id)`, `record_path`, numeric `score`, `feedback`, `avatar_id REFERENCES avatars(id)`, and `voice_id REFERENCES voices(id)`. The live runtime adds nullable `provider_voice_id`, frozen at the first delivered turn (the session's voice, or the default `en-US-JennyNeural`), so a later voice change never alters a past session (migration `000018`).
   * *Role Profile Link:* `role_profile_id` is set for practice and `NULL` for recruitment, enforced by CHECK `type <> 'practice' OR role_profile_id IS NOT NULL`. A recruitment interview belongs to exactly one Job Posting through its Application; its owner is `applications.candidate_id`, and it is presented under the Posting's title rather than a Role Profile name.
   * *Session State:* `started_at`, `completed_at` (null while unfinished), `evaluation_status` (`pending`, `completed`, `failed`) with `evaluation_claimed_at` for the run that owns the evaluation, `record_status` (`none`, `uploading`, `processing`, `ready`, `failed`, `deleted`) for recruitment recordings: `failed` also covers a Candidate who gave up the upload or a recording still `none` 5 minutes or `uploading` 15 minutes after completion; `deleted` means purged 90 days after the final decision. Also `end_reason` (`completed`, `left`, `abandoned`; nullable for sessions ended before migration `000019`, KAN-215). and an optional unique `start_key` (practice start idempotency key).
   * *Recruitment Application Link:* For recruitment interviews, `application_id uuid UNIQUE REFERENCES applications(id)` links the interview to the candidate's application. Enforced via database CHECK constraint: practice $\rightarrow$ `application_id IS NULL`; recruitment $\rightarrow$ `application_id IS NOT NULL`.
@@ -335,11 +331,11 @@ classDiagram
     * **Ratified Publication Gate (2026-10-20):** Recruiter prepares and submits the Posting for moderation; Admin approves; Recruiter funds `interview_slot` with wallet coins, and successful funding is the Recruiter's Open Intake action (intake opens in the same step). Coin debit, unified `transactions` ledger entry, and `job_postings.interview_slot` update must be atomic and idempotent, with no partial effects or duplicate charges/capacity and no PayOS call. Funding happens exactly once per Posting at 1 coin per slot; there are no top-ups (same-count repeats charge nothing, a different count is refused).
     * **Intake Open:** Public discovery and applications require moderation approval and successful funding. Intake is open exactly when `status = 'open' AND interview_slot IS NOT NULL`; `status = 'open'` alone means approved (see the mapping below). Decision 13b's account-lock visibility restrictions also apply. Candidates may submit an unlimited number of Applications/CVs, immediately visible to the Recruiter in **View Application Detail**.
     * **Schema & Persistence Mapping (Settled 2026-10-29):** The enum contains only `pending`, `open`, `intake_closed`, `closed`, and `rejected`; no `approved` value or independent `intake_status` column is added. Admin approval sets `status = 'open'`. A Posting with `status = 'open' AND interview_slot IS NULL` is **approved but not yet open**: not listed on the job board, public detail not reachable, applications refused (`INTAKE_NOT_OPEN`); the owning Recruiter and Admin still see it as approved, awaiting funding. Successful funding is the Recruiter's Open Intake action: setting `interview_slot` opens intake in the same step, with no separate Open Intake endpoint or button (Decisions 13/16).
-    * **Implementation alignment in progress (2026-10-29):** Code is being aligned so the job board and apply require funded capacity. Until that lands, the 2026-10-27 interim behavior still applies: Admin approval opens intake immediately, so Candidates may discover the Posting and apply before it is funded. CV approval and recruitment interview start already require funded capacity (refused while `interview_slot` is unset), and funding is accepted only while `open`. This interim gap is being closed; it is not authorization to bypass funding or a change to the product contract.
+    * **Implementation:** Admin approval sets `open` with `interview_slot` unset. Successful funding opens intake in the same operation. Candidate discovery and submission require `status = 'open' AND interview_slot IS NOT NULL`, subject to the Recruiter's effective lock. The API checks funding before CV upload and again under the Posting lock at insert (Decisions 13/13b, PR #73).
     * **Close Intake:** Manual Recruiter action (`Close Job Posting Intake`) or automated System Handler action (`Close Job Posting When Meet Configured Limitation` when approved count reaches `interview_slot`). Transitions posting to `intake_closed` and automatically sets all unscreened/unapproved applications (`pending`) to terminal `rejected`. Already-approved candidates retain interview eligibility within their 24-hour deadline. Closing intake itself refunds nothing; it then evaluates terminal close in the same transaction, so a Posting with no Application still in progress (including one with zero Applications) closes at once and the refund comes from that terminal-close step. Closing an `intake_closed` or `closed` Posting again succeeds without change. There is **NO Reopen Intake** flow.
     * **Terminal Job Posting Close:** Automatically reached from `intake_closed` when no application is still `pending`, `interview_eligible`, or `interviewed` (every application in scope is `approved` or `rejected`, or there are none). Transitions posting to `closed`. Automatically triggers `Refund unused JP Candidate Slot`, crediting `interview_slot` minus consumed recruitment sessions (1 coin per slot) to the Recruiter's wallet as internal coins, exactly once on that transition; an unfunded Posting refunds nothing. There is **NO manual End Recruitment** command.
 * **`Application` (`applications`):** The Candidate's application to a `JobPosting`.
-  * **Fields:** `job_posting_id`, `candidate_id`, `cv_path`, `interview_deadline`, `status` (`pending`, `interview_eligible`, `interviewed`, `approved`, `rejected`), `reject_reason`, `created_at`, `updated_at`. Note that `applications` exists before the interview occurs and does **NOT** hold an `interview_id`; recruitment interviews link back to applications via `interviews.application_id`.
+  * **Fields:** `job_posting_id`, `candidate_id`, `cv_path`, `interview_deadline`, `status` (`pending`, `interview_eligible`, `interviewed`, `approved`, `rejected`), `reject_reason`, `created_at`, `updated_at` and `decided_at` (the terminal decision timestamp). Note that `applications` exists before the interview occurs and does **NOT** hold an `interview_id`; recruitment interviews link back to applications via `interviews.application_id`.
   * **Intake Submission:** Candidates submit CV/resume while intake is `open`; unlimited submissions permitted.
   * **CV Screening:** Recruiter reviews CV in **View Application Detail** and approves at most `interview_slot` Candidates (`interview_eligible`). CV approval grants eligibility without consuming a prepaid slot. Approval calculates and persists `interview_deadline = approval_time + 24 hours` (`approval_time` is conceptual/event-time only; only `applications.interview_deadline` is persisted).
   * **Interview Deadline Enforcement:** A Candidate must complete the recruitment interview before `interview_deadline`. Merely starting the interview before the deadline is insufficient. Once the deadline passes, further answers and completion are refused. If a Candidate fails to complete their interview before `interview_deadline`, the System Handler automatically marks the application as terminal `rejected`.
@@ -347,7 +343,7 @@ classDiagram
 
 ### 2.4. Audio-Visual Presentation & Avatar Inventory
 * **`Inventory` (`inventories`):** Personal avatar inventory record owned by a **Candidate or Recruiter** (`user_id UNIQUE REFERENCES users(id)`), tracking allocated storage capacity `slot` (CHECK `slot >= 0`). Ratified on **2026-10-20**: every Candidate and Recruiter starts with **3 storage slots**; Admin has no personal inventory. This is a product allocation requirement, not a claim about a database default. Each saved avatar occupies one slot; avatar creation only checks capacity (refused with `INVENTORY_FULL` when full) and is not charged, as there is no separate generation fee (settled 2026-10-27, Decision 7). Users can purchase additional capacity using wallet coins at 1 coin per slot (1–10 per purchase, debited atomically through the shared ledger); purchased slots are permanent and deleting an avatar frees its slot. The frontend reads actual capacity from the authoritative API.
-* **`Avatar` (`avatars`):** Humanoid 3D avatar stored as a standardized VRM asset (`inventory_id REFERENCES inventories(id)`, `name`, `model_path`, `personality`). RoleCue converts Avaturn's final GLB to VRM, persists the asset, and associates it with the owning user in their personal inventory.
+* **`Avatar` (`avatars`):** Inventory-owned interviewer model selection, with `inventory_id`, `asset_id`, name and personality. The VRM object key is stored on the referenced `avatar_assets` row and can be shared by other owned copies (migration 000036).
 * **`Voice` (`voices`):** Voice configuration sourced from external TTS providers (`name`, `is_active`, nullable `provider`, `provider_voice_id`, `locale`, `gender`; migration `000017_voice_provider`, 2026-10-30). `provider` and `provider_voice_id` are set together (CHECK), and `(provider, provider_voice_id)` is unique when present; for Azure AI Speech, `provider_voice_id` is the voice `ShortName` (e.g. `en-US-AvaNeural`). Voices created before the provider sync keep these columns `NULL` and remain valid. Curated and managed by Administrators.
 
 
@@ -386,7 +382,7 @@ For formulas, worked rows and the implementation notes, use [[01_Domains/Evaluat
 ## 4. Learning Roadmap Extension — Decision 25 (Applied by migration 000035, 2026-11-13)
 
 > [!note] Status 2026-11-14
-> Backend implemented and merged; UI in progress; acceptance pending KAN-357 (not released). The structure below is what migration 000035 applied. Details and decisions: [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|spec section 13]].
+> Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evidence and still needs a manual browser end-to-end run. The structure below is what migration 000035 applied. Details and decisions: [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|spec section 13]].
 
 One role_profiles row owns one roadmaps row; ordered roadmap_items hold topics; roadmap_assessments links a topic to a graded interview_questions assignment. core_questions.roadmap_item_id (FK, ON DELETE SET NULL) and interviews.focus_item_id (FK RESTRICT; CHECK: only practice sessions may have a focus) are the two nullable columns added. Ownership is through the Role Profile; no independent user/goal linkage or snapshot/version tables. generation_status is stored, learning_status/topic score/progress are derived. No archived_at or topic editor in MVP.
 
@@ -402,9 +398,9 @@ erDiagram
 
 Cross-profile/recruitment mappings are forbidden: the database enforces it with two plpgsql triggers (a question's topic must belong to the profile of the question's JD; a session's focus must belong to the session's Role Profile) and a CHECK that only practice sessions carry a focus. roadmap_assessments has UNIQUE(interview_id, question_position), composite FK to interview_questions ON DELETE CASCADE and RESTRICT FK to the topic. Existing Role Profiles got a pending Roadmap row from the migration. A generation is fenced by roadmaps.updated_at. Regeneration before any practice session replaces topic/bank mapping together; used structure is preserved. The new job roadmap.catchup (System Handler) links evaluated practice results that the evaluation hook missed; Roadmap generation is a new use of the question-bank AI route, with no new AI task. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|the detailed approved spec]] for all fields, five-question/80 threshold, examples, resume/charge, and privacy behavior. Formal SRS/ERD/UC reconciliation is a documentation-owner task and does not silently renumber frozen artifacts.
 
-## 5. Planned Minimal Avatar Marketplace — Decision 26 (Not Yet Implemented)
+## 5. Minimal Avatar Marketplace — Decision 26
 
-Two target tables only: avatar_assets (file/creator/status) and avatar_listings (seller/asset/content/price/moderation). avatars gains asset_id and removes model_path after migration. transactions/wallets/inventories schemas remain; purchase description uses existing financial fields and no product/entitlement FK.
+Migration 000036 adds `avatar_assets` (file, creator, status) and `avatar_listings` (seller, asset, content, price, moderation). `avatars.asset_id` references the asset, which now holds `model_path`. Marketplace purchases use existing wallet and ledger records.
 
 ```mermaid
 erDiagram
@@ -415,7 +411,7 @@ erDiagram
     USERS ||--o{ AVATAR_LISTINGS : sells
 ```
 
-This is approved future scope, not the implemented baseline diagram above. Shared assets are retained while another user's avatar references them; seller delist does not revoke buyer copies. No structured purchase table, per-listing financial FK or free restore after delete. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|canonical spec]]; formal ERD/SRS reconciliation remains a later implementation deliverable.
+Marketplace API and UI are on `main` (PRs #155–158, #160 and #163). KAN-375 tracks end-to-end acceptance. Delisting stops new purchases and existing copies stay usable. Shared assets are kept while an avatar or listing references them. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the Marketplace spec]].
 
 ## 6. Interview Behavior Guidelines — Decision 27 (Implemented 2026-11-11)
 

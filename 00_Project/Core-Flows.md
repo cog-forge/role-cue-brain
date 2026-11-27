@@ -17,6 +17,7 @@ This document details the primary end-to-end user workflows within RoleCue:
 1. **Flow A:** Candidate Practice Flow (The flagship technical interview simulation)
 2. **Flow B:** Job Application Flow (Lightweight recruiter job posting & candidate application)
 3. **Flow C:** Personal Avatar Generation Flow (Photo-to-3D personal avatar creation)
+4. **Flow D:** Moderated Avatar Marketplace (listing, review, and purchase)
 
 ---
 
@@ -31,7 +32,7 @@ flowchart TD
     C --> D["Candidate Refinement Notes<br/>(e.g., 'Exclude C#', 'Focus on Kafka')"]
     D --> E["Candidate Confirms Requirements"]
     E --> F["Autonomous Question-Bank Blueprint Generation<br/>(1 Current Core-Question Bank; Strictly Hidden)"]
-    F --> G["Configure Interview Session<br/>(Interviewer, Voice, Environment, Difficulty, Time)"]
+    F --> G["Configure Interview Session<br/>(Saved avatar, voice, and room)"]
     G --> H["Readiness & Session Start<br/>(Audio test; Practice fee debited from Coin Wallet)"]
     H --> I["Live 3D Virtual Interview Simulation<br/>(Random x core questions + bounded follow-ups)"]
     I --> J["Multi-Dimensional Evaluation Report<br/>(Scored against assigned questions; Radar chart & Roadmap)"]
@@ -63,44 +64,41 @@ flowchart TD
 #### 4. Autonomous Question-Bank Blueprint Generation (INTERNAL & HIDDEN)
 * Following requirements confirmation, the system generates a single **Interview Blueprint** serving as the core-question bank:
   $$\text{Interview Blueprint} = \text{Confirmed Requirements} + \text{Candidate Refinement Notes}$$
-* The blueprint is ONLY the persistent/current core-question bank/list generated from confirmed skills, requirements, and seniority/refinement context. It contains exclusively the bank of core questions. It does not embed a rubric catalog or posting weights; the 2026-11-07 target links each core question to a reusable rubric and stores its private expected_answer separately from the question wording (Decision 24).
-* Exactly **one current Blueprint** exists per JD (it is absent until generated; changing configuration or difficulty does not spawn multiple current banks).
+* The blueprint is ONLY the persistent/current core-question bank/list generated from confirmed skills, requirements, and seniority/refinement context. It contains exclusively the bank of core questions. It does not embed a rubric catalog or posting weights; Barem links each generated core question to a reusable rubric and stores its private `expected_answer` separately from the question wording (Decision 24).
+* Exactly **one current Blueprint** exists per JD (it is absent until generated; changing presentation does not generate another current bank).
 * > [!IMPORTANT]
   > **The Blueprint is strictly INTERNAL and HIDDEN from Candidates.** Candidates **never view, edit, or confirm the Blueprint**. They interact exclusively through the live simulation.
 
 #### 5. Configure Interview Session
-* The Candidate configures presentation and execution parameters:
-  * **Interviewer Persona:** Visual appearance choice (system preset or eligible model from the Candidate's **own** personal avatar inventory; another user's private avatar cannot be selected directly; Decision 26's planned purchased copy is a separate owned inventory row).
-  * **Voice Profile:** Voice profile choice (tone, accent, gender) sourced from TTS providers; only an active Voice Profile can be selected.
-  * **Interview Environment:** 3D virtual room background choice.
-  * **Difficulty & Horizon:** Session difficulty and duration horizon.
+* The Candidate saves an eligible avatar from their own inventory (including a purchased copy), an active voice and a room against the Role Profile. The wizard shows the readiness blockers returned by the API (Decision 6).
+* The setup stores presentation only. The system controls question count and the Candidate can save choices before starting or spending coins.
 
 #### 6. Readiness Verification & Start Charging
-* The Candidate completes **Test Audio and Interview Readiness** (microphone and audio check).
+* The Candidate completes **Test Audio and Interview Readiness** (microphone and audio check). A new start rechecks the saved setup before creating a session; an existing session retains its original presentation.
 * **Start Charging Boundary:** When the Candidate initiates the practice session, the practice interview fee (**5 coins**) is debited from their **personal coin wallet**.
 * If a session experiences a network disconnect, reconnecting to the same session incurs **no second charge**. There is no pause; Leave ends and submits the session, which is evaluated on what was answered (Decision 20).
 * Starting again while an unfinished practice session exists for the same Role Profile returns that session instead of charging again; a retried start with the same idempotency key returns the session it created.
 
 #### 7. Live Virtual Interview Simulation
 * The session assigns its selected questions via `interview_questions` (linking each turn position to its persistent `core_questions` record) and applies the evaluation configuration actually used (without modeling evaluation criteria as part of the current Blueprint).
-* The simulation selects a random set of $x$ core questions from the bank and may ask bounded follow-ups based on the candidate's answers and interview context.
+* Sampling targets the configured question count (eight by default). Practice first tries to cover the active metrics, then randomly fills the remaining positions. The runtime may ask bounded follow-ups from the Candidate’s answers and context.
 * Execution loop:
   1. The interviewer articulates the question via TTS with synchronized blend-shape visemes.
-  2. The Candidate speaks their answer; Voice Activity Detection (VAD) monitors speech boundaries and streams audio to STT.
+  2. The Candidate records an answer. The browser sends one recorded answer in WebSocket chunks and the API transcribes the complete answer with the configured STT adapter.
   3. STT produces the transcript turn.
   4. The runtime analyzes the Answer with Interview Context to determine whether to ask a bounded follow-up or proceed to the next core question. Deciding whether to follow up and generating follow-up wording are decoupled responsibilities without premature vendor lock-in.
-  5. The loop repeats until all selected questions are completed or the horizon ends.
+  5. The loop repeats until all selected questions are completed. Leave and the abandonment job can also finalize the session (Decision 20).
 * If client hardware cannot sustain WebGL 3D rendering, the interface gracefully degrades to a 2D animated waveform display without dropping voice dialogue.
 
 #### 8. Evaluation & Learning Roadmap
 * Upon session completion, the turn transcript is graded against the assigned questions and evaluation configuration across technical competencies.
-* Evaluation results are stored relationally across `interviews.score`, `interviews.feedback`, `score_details (interview_id, metric_id, score)`, and `conversation_turns.feedback`, and displayed on the candidate's dashboard featuring an overall score (0–100), competency breakdown, radar chart, turn-by-turn critiques with model answers, and actionable study guidance. The durable per-Role-Profile Roadmap is the agreed extension below; generic feedback alone is not its persisted progress.
+* Barem persists criterion results in `interview_criterion_scores`, metric scores in `score_details`, and the overall score and summary on `interviews`. The Candidate can review the owned practice report and export it through the browser. Eligible question results also update the separate per-Role-Profile Roadmap.
 
 ---
 
-## Planned Durable Roadmap Extension to Flow A — Decision 25
+## Learning Roadmap in Flow A — Decision 25
 
-Agreed 2026-11-07; backend implemented and merged 2026-11-13, UI in progress, end-to-end acceptance pending KAN-357 (not released). Create one Roadmap row with each Role Profile. Once requirements are confirmed, generate ordered topics and a topic-mapped bank. Candidate views the linear path and starts general practice or focuses on one topic (default 8 core questions,5 coins/start, same-session resume free). After finalized successful Barem evaluation, link each evaluated core result to its topic and compute the latest-five-distinct-question window. Five results with mean>=80 achieves that topic; all topics must be achieved to complete the Roadmap. Lower new results can lower status. Explicit skips receive 0, unasked/technical-error cases do not. Existing unfinished sessions retain their original focus. No recruitment evidence feeds this flow; no Candidate question-bank preview is introduced. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|the full schema, formulas, regeneration and catch-up rules]].
+Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evidence and still needs a manual browser end-to-end run. Create one Roadmap row with each Role Profile. Once requirements are confirmed, generate ordered topics and a topic-mapped bank. Candidate views the linear path and starts general practice or focuses on one topic (default 8 core questions, 5 coins/start, same-session resume free). After finalized successful Barem evaluation, link each evaluated core result to its topic and compute the latest-five-distinct-question window. Five results with mean>=80 achieves that topic; all topics must be achieved to complete the Roadmap. Lower new results can lower status. Explicit skips receive 0, unasked/technical-error cases do not. Existing unfinished sessions retain their original focus. No recruitment evidence feeds this flow; no Candidate question-bank preview is introduced. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|the full schema, formulas, regeneration and catch-up rules]].
 
 ---
 
@@ -109,7 +107,7 @@ Agreed 2026-11-07; backend implemented and merged 2026-11-13, UI in progress, en
 RoleCue incorporates a lightweight job board and CV-first recruitment flow connecting Candidates and Recruiters. The scope is strictly bounded to eliminate full ATS overhead.
 
 > [!IMPORTANT]
-> The sequence below is the ratified business contract. **Persistence mapping (settled 2026-10-29, no schema change):** the frozen `job_posting_status` enum keeps only `pending`, `open`, `intake_closed`, `closed`, and `rejected`, with no `approved` value or `intake_status` column. Admin approval sets `open`; an `open` Posting with `interview_slot` unset is approved but not yet open (off the job board, applications refused with `INTAKE_NOT_OPEN`); successful funding is the Recruiter's Open Intake action, so intake is open exactly when `status = 'open' AND interview_slot IS NOT NULL`. **Implementation alignment in progress (2026-10-29):** until it lands, the interim implementation lets Candidates apply before funding; CV approval and recruitment interview start already require funded capacity. This does not change the canonical sequence or replace the funding gate. See [[02_System/Domain-Model|Domain Model]] and [[03_Decisions/Product-Decisions|Product Decisions]] (Decisions 13 and 16).
+> **Funded intake:** Admin approval sets `open` with `interview_slot` unset. Successful funding opens intake in the same operation. Candidate discovery and submission require `status = 'open' AND interview_slot IS NOT NULL`, subject to the Recruiter's effective lock. The API checks funding before CV upload and again under the Posting lock at insert (Decisions 13/13b, PR #73). See [[02_System/Domain-Model|Domain Model]].
 
 ```mermaid
 sequenceDiagram
@@ -128,7 +126,7 @@ sequenceDiagram
     Recruiter->>System: Generate single Question-Bank Blueprint (once)
     Recruiter->>System: Edit own-posting core questions & review evaluation settings (custom or defaults)
     Recruiter->>System: Select company 3D interviewer model and Voice Profile
-    Recruiter->>System: Submit Job Posting for review (non-empty bank required)
+    Recruiter->>System: Submit Job Posting for review (grading-ready bank and metric coverage required)
     System->>DB: Mark Posting submitted (enters Admin queue)
     Admin->>System: Approve Job Posting
     System->>DB: Set status = open (interview_slot unset, approved but not yet open)
@@ -142,7 +140,6 @@ sequenceDiagram
     end
     System-->>Recruiter: Funding committed, intake now open (Duplicate requests do not charge or allocate twice)
     Note over System,DB: Intake open means status open with interview_slot set, no separate Open Intake step
-    Note over System,DB: Alignment in progress, interim code still accepts applications before funding
 
     Note over Candidate,Recruiter: 3. Unlimited Application Intake & Immediate Visibility
     Candidate->>System: Browse approved, funded Postings (intake open)
@@ -211,12 +208,12 @@ sequenceDiagram
    * The Recruiter can view and edit core questions within their own posting's question bank while the Posting is `pending` or `rejected`; the bank is locked from `open` onward.
    * The Recruiter prepares valid posting-level evaluation settings (separate from the question bank): optional custom metric percentages total 100%; otherwise use effective equal-split defaults (currently five metrics at 20% each). Custom weights are not required for Admin approval.
    * Before submission for Admin approval, the Recruiter locks the company 3D interviewer model and Voice Profile.
-   * Generating the bank does not submit the Posting. The Recruiter explicitly submits for moderation, which requires a non-empty bank; Admin acts only on submitted Postings, and deleting the last question withdraws the submission. A rejected Posting may edit its bank and resubmit.
-   * Administrator approval is a moderation decision that sets `open` but does not itself open intake or make the Posting discoverable: until funded, the Posting is approved but not yet open (Decision 13; the interim implementation still accepts applications before funding while alignment is in progress).
+   * Generating the bank does not submit the Posting. The Recruiter explicitly submits for moderation, which requires a non-empty, grading-ready bank that covers the active metrics within the question limit; Admin acts only on submitted Postings, and deleting the last question withdraws the submission. A rejected Posting may edit its bank and resubmit.
+   * Administrator approval is a moderation decision that sets `open` but does not itself open intake or make the Posting discoverable: until funded, the Posting is approved but not yet open (Decision 13).
 2. **Interview Slot Funding & Intake Open:**
    * After moderation approval, the Recruiter funds interview capacity using personal wallet coins, exactly once per Posting at 1 coin per slot (no top-ups; repeating the same count charges nothing, a different count is refused). The coin debit, unified `transactions` ledger entry, and `job_postings.interview_slot` update must commit atomically and idempotently; failures or duplicate requests must not leave inconsistent capacity or double charges. PayOS is only for real-money coin-package top-ups.
    * **`interview_slot` Definition:** Represents exclusively maximum recruitment interview capacity (the maximum number of Candidates that may be approved to proceed into the recruitment interview stage). It does **not** mean total Applications/CVs submitted, company hiring headcount, or final hires. RoleCue does not persist or enforce company hiring headcount.
-   * Successful funding is the Recruiter's Open Intake action: setting `interview_slot` opens application intake in the same step, with no separate Open Intake button. Candidates may discover and apply only when `status = 'open' AND interview_slot IS NOT NULL` (mapping settled 2026-10-29); implementation alignment is in progress, and until it lands the interim implementation accepts applications before funding.
+   * Successful funding is the Recruiter's Open Intake action: setting `interview_slot` opens application intake in the same step, with no separate Open Intake button. Candidates may discover and apply only when `status = 'open' AND interview_slot IS NOT NULL` (Decision 13, PR #73).
 3. **Application Intake & Immediate Recruiter Visibility:**
    * While Job Posting intake is **OPEN**, Candidates may submit an **UNLIMITED** number of Applications with uploaded CV/resumes.
    * Application submissions are **NOT limited by interview capacity** (`interview_slot`).
@@ -307,13 +304,13 @@ flowchart TD
    * Avaturn generates the final GLB asset and returns it across the iframe bridge.
    * RoleCue receives the GLB and executes deterministic conversion to the standardized VRM format.
 4. **Successful VRM Persistence (no charge; uses one free slot):**
-   * RoleCue persists the VRM model and associates it with the owning user (`user_id`).
-   * **No Charge:** Persisting the avatar occupies one free storage slot and debits no coins. Opening the creator, Avaturn capture, GLB generation, conversion, and persistence are all free while a slot is available; this creation flow only charges for extra capacity. Decision 26 separately adds seller-priced Marketplace copies (implementation pending).
+   * RoleCue persists a VRM asset and links it to an avatar in the user’s inventory.
+   * **No Charge:** Persisting the avatar occupies one free storage slot and debits no coins. Opening the creator, Avaturn capture, GLB generation, conversion, and persistence are all free while a slot is available; this creation flow only charges for extra capacity. Decision 26 separately adds seller-priced Marketplace copies.
 5. **Eligible Interview Usage:**
    * Once persisted, the avatar is stored in the user's personal library.
    * A Candidate can select an eligible personal avatar as the interviewer appearance for personal Target JD practice sessions.
    * For Job Posting interviews, company presentation settings remain locked by the Job Posting.
 
-## Flow D: Planned Moderated Avatar Marketplace — Decision 26
+## Flow D: Moderated Avatar Marketplace — Decision 26
 
-Agreed 2026-11-07; implementation pending. Seller chooses a permitted creator-owned avatar, drafts/submits a listing; Admin reviews the exact payload and approves/rejects. Candidate/Recruiter buyer browses active listings, confirms price and has free slot/coins; the backend atomically debits buyer, credits seller, writes the existing transaction description and inserts the buyer's own avatar row sharing asset_id. No per-buyer entitlement table or transaction columns. The copy is used through normal inventory/practice/own-posting selectors. Seller may delist, Admin may suspend; buyer copies remain. Deleting a bought copy has no free restore; a later purchase is a new intent. Same-intent retry never charges/grants twice. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the complete scope and field definitions]].
+Backend and UI are on `main` (PRs #155–158, #160 and #163). Formal end-to-end acceptance is tracked in KAN-375. Seller chooses a permitted creator-owned avatar, drafts/submits a listing; Admin reviews the exact payload and approves/rejects. Candidate/Recruiter buyer browses active listings, confirms price and has free slot/coins; the backend atomically debits buyer, credits seller, writes the existing transaction description and inserts the buyer's own avatar row sharing asset_id. No per-buyer entitlement table or transaction columns. The copy is used through normal inventory/practice/own-posting selectors. Seller may delist, Admin may suspend; buyer copies remain. Deleting a bought copy has no free restore; a later purchase is a new intent. Same-intent retry never charges/grants twice. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the complete scope and field definitions]].

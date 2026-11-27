@@ -78,8 +78,8 @@ flowchart TD
    A Target JD is a candidate's personal practice resource. It is **not** a Recruiter Job Posting. Candidates cannot publish their Target JDs to the public job board, and Recruiters cannot view Candidate Target JDs.
 2. **Candidate Ownership Scoping:**
    Target JDs are private. Every read, update, list, and delete query is strictly filtered by the authenticated `user_id`.
-3. **Seniority vs. Difficulty Independence:**
-   A role's `seniority_level` (`intern` to `lead`) describes job seniority, **not** mock interview session difficulty (`easy`, `medium`, `hard`). A candidate preparing for a `senior` JD can configure an `easy` diagnostic warm-up or a `hard` high-stress simulation.
+3. **Role Seniority:**
+   The role’s seniority describes the target JD and informs bank generation. Interview setup stores presentation choices (Decision 6).
 4. **Technical Competencies Exclusivity:**
    Extraction and interview planning focus exclusively on technical domain skills. Behavioral attributes and soft skills are out of scope.
 5. **Human Confirmation Precedes Question Bank Generation:**
@@ -87,7 +87,7 @@ flowchart TD
 6. **Hidden Question Bank Rule (Candidate Confirms Requirements, Not Questions):**
    The Candidate **never** views, edits, or confirms the Interview Blueprint / question bank. There is no blueprint preview capability. The Candidate confirms only the extracted requirements.
 7. **Single Current Question Bank per JD:**
-   A Target JD possesses at most **one current core-question bank** in `core_questions` (conceptual Blueprint; it is absent until generated). Do not generate multiple current banks just because session configuration or difficulty differs.
+   A Target JD possesses at most **one current core-question bank** in `core_questions` (conceptual Blueprint; it is absent until generated). Presentation changes reuse the same bank.
 8. **Deletion Safety:**
    Deleting a Target JD from the library must not corrupt historical completed interview sessions or performance reports associated with it.
 
@@ -108,6 +108,6 @@ flowchart TD
 
 * **LLM Provider:** Executes structured extraction prompts to parse unstructured raw text into valid JSON competency schemas.
 
-## Planned Roadmap Trigger — Decision 25
+## Roadmap Trigger — Decision 25
 
-Agreed 2026-11-07; backend implemented and merged 2026-11-13, UI in progress, end-to-end acceptance pending KAN-357 (not released). Role Profile creation also creates its one Roadmap row in pending state. Topic content is generated only from confirmed requirements/seniority/refinement, before bank use. This does not expose the hidden bank or reopen confirmed Role Profile editing. Roadmap regeneration is a separate operation permitted only before any practice session; it must replace topic/bank mapping consistently. Implemented behavior: confirming requirements now generates the Roadmap synchronously (topics, then the topic-mapped bank, 200 s server deadline); a failed generation leaves the profile in `review` and confirming again is the retry; retry/regenerate endpoints exist. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec, section 13]].
+Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evidence and still needs a manual browser end-to-end run. Role Profile creation also creates its one Roadmap row in pending state. Topic content is generated only from confirmed requirements/seniority/refinement, before bank use. This does not expose the hidden bank or reopen confirmed Role Profile editing. Roadmap regeneration is a separate operation permitted only before any practice session; it must replace topic/bank mapping consistently. Implemented behavior: confirming requirements now generates the Roadmap synchronously (topics, then the topic-mapped bank, 200 s server deadline); a failed generation leaves the profile in `review` and confirming again is the retry; retry/regenerate endpoints exist. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec, section 13]].

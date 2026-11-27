@@ -19,7 +19,7 @@ This document specifies the conceptual entity relationships, cardinalities, casc
 
 ## 1. Master Relationship Cardinality Matrix
 
-Reconciled with the implemented schema (shared migrations `000001` through `000013`) on **2026-10-27**. The Cascade Policy column shows the implemented foreign-key action: `NO ACTION` (the PostgreSQL default) rejects deleting a referenced parent, with the same effect as `RESTRICT` for these tables. Rows marked *no FK* are logical relationships without a database foreign key.
+Core relationships are summarized here. Sections 3–7 cover the applied rubric, Roadmap, Marketplace, saved setup and behavior-guideline relationships. The Cascade Policy column shows the implemented foreign-key action: `NO ACTION` (the PostgreSQL default) rejects deleting a referenced parent, with the same effect as `RESTRICT` for these tables. Rows marked *no FK* are logical relationships without a database foreign key.
 
 | Parent Entity | Child Entity | Cardinality | Nullable FK? | Cascade Policy | Business Rationale |
 | :--- | :--- | :---: | :---: | :--- | :--- |
@@ -86,7 +86,7 @@ flowchart LR
   * Recruiter and Candidate coin wallets are partitioned strictly by `user_id`.
 
 ### 2.5. Job Posting Application & CV-First Workflow Integrity
-* **Invariant (Intake Open):** Moderation approval → successful Recruiter wallet-coin funding (which is the Recruiter's Open Intake action) are required before Candidate discovery or applications. Mapping (settled 2026-10-29, no schema change): approval sets `open`; `status = 'open' AND interview_slot IS NULL` is approved but not yet open (off the job board, public detail unreachable, applications refused with `INTAKE_NOT_OPEN`); intake is open exactly when `status = 'open' AND interview_slot IS NOT NULL`. The enum keeps only `pending`, `open`, `intake_closed`, `closed`, and `rejected`, with no `approved` value or independent `intake_status` column (Decisions 13/16; [[02_System/Domain-Model|Domain Model]]). Implementation alignment in progress (2026-10-29): until it lands, the interim implementation lets Candidates apply before funding, while CV approval and interview start already require funded capacity. Decision 13b's Recruiter account-lock visibility restrictions also apply. Once intake is validly open, CV submissions are unlimited and immediately visible in `View Application Detail`; `interview_slot` does not limit submissions.
+* **Invariant (Intake Open):** Admin approval sets `open` with `interview_slot` unset. Successful funding opens intake in the same operation. Candidate discovery and submission require `status = 'open' AND interview_slot IS NOT NULL`, subject to the Recruiter's effective lock. The API checks funding before CV upload and again under the Posting lock at insert (Decisions 13/13b, PR #73).
 * **CV Screening & Deadline:** Recruiter approves at most `interview_slot` Candidates (`interview_eligible`). CV approval grants eligibility without consuming a prepaid slot. Approval calculates and persists `interview_deadline = approval_time + 24 hours` (`approval_time` is conceptual/event-time only; only `applications.interview_deadline` is persisted).
 * **Deadline Enforcement:** A Candidate must complete the recruitment interview before `interview_deadline`. Merely starting the interview before the deadline is insufficient. After the deadline, answers and completion are refused; if an approved Candidate does not complete their interview before `interview_deadline`, the System Handler marks the application as terminal `rejected`.
 * **Slot Consumption:** Slot capacity is consumed upon the Candidate's first successful interview start, when the Application's single recruitment session row is created (`UNIQUE(application_id)`); consumed capacity is the count of those sessions. Reconnects and resumes do not consume additional capacity. Candidates are never charged.
@@ -128,7 +128,7 @@ Without snapshots, rubric definitions are locked as soon as any question referen
 
 ## 4. Roadmap Relationships — Decision 25 (Applied by migration 000035, 2026-11-13)
 
-Backend implemented and merged; UI in progress; acceptance pending KAN-357. Rows below are applied constraints. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|spec section 13.1]].
+Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evidence and still needs a manual browser end-to-end run. Rows below are applied constraints. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|spec section 13.1]].
 
 | Parent | Child/reference | Cardinality / constraint | Meaning |
 |---|---|---|---|
@@ -143,11 +143,11 @@ FKs alone do not establish same owner/profile; two plpgsql triggers (the first i
 
 ## 5. Marketplace Relationships — Decision 26 (Applied by migration 000036, merged 2026-11-16)
 
-| Parent | Child | Target constraint / meaning |
+| Parent | Child | Applied constraint / meaning |
 |---|---|---|
 | users | avatar_assets.created_by | Creator reference, nullable/anonymizable under erasure policy; not every buyer |
-| avatar_assets | avatars.asset_id |1:N shared file, each avatar retains own inventory_id; move model_path into asset |
-| avatar_assets | avatar_listings.asset_id | Target one listing per asset; seller/asset identity fixed |
+| avatar_assets | avatars.asset_id |1:N shared file, each avatar retains its own inventory_id; model_path belongs to the asset |
+| avatar_assets | avatar_listings.asset_id | Unique listing per asset; seller/asset identity fixed |
 | users | avatar_listings.seller_id | Seller reference; ordinary listing lifecycle uses statuses, privacy deletion handled separately |
 | transactions | Marketplace product | **No FK/columns added**; purchase information only in description |
 

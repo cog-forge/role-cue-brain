@@ -63,10 +63,10 @@ Decision 13a remains effective: custom subsets total 100%; absent custom rows us
 - score_details: one session metric score per (interview_id, metric_id), never a per-criterion row.
 - conversation_turns.feedback: feedback by turn.
 - interview_criterion_scores preserves points, evidence quote and feedback per criterion (migration 000034); interview_questions.score holds explanatory question totals. interviews.score_outcome (`complete`/`partial`/`withheld`) and score_withheld_reason say how far the overall can be trusted; a withheld result has no overall.
-- Candidate owns full practice report access. For recruitment the Candidate gets **status only**, not even overall, and no crit/metric scores, expected answers, transcripts, recordings or derived roadmap scores. This corrects the older Brain wording to the later product decision and application behavior.
+- Candidates can view their own practice report and export a completed one as PDF through the browser (PR #97). For recruitment the Candidate gets **status only**, not even overall, and no crit/metric scores, expected answers, transcripts, recordings or derived roadmap scores. This corrects the older Brain wording to the later product decision and application behavior.
 - Owning Recruiter sees recruitment evidence in Application Detail. Admin system-template curation does not grant access to private recruitment evidence or authority to alter historical scores.
 
-## 6. Implemented baseline and planned delta
+## 6. Implemented scoring and known limits
 
 *(Updated 2026-11-14.)* Evaluation now calls a model per core question plus follow-ups, grades every criterion of the question's rubric, and Go computes question, metric and overall scores, persisting per-criterion and per-question results; per-core isolation, bounded concurrency/retries, claims, budgets, redaction and final application-decision gates are preserved. Evaluations completed before rubric grading report as `legacy` (metric scores and overall without a breakdown).
 
@@ -78,9 +78,9 @@ No completed results are recalculated because configurations change. Disposable 
 - [[01_Domains/Interview/README|Interview]]: core assignments, turns, follow-ups and evaluation execution.
 - [[01_Domains/Job-Posting-Application/README|Recruitment]]: authoring, weights and consolidated application review.
 - [[01_Domains/Administration/README|Administration]]: system rubric catalog with narrowly defined permissions.
-- [[02_System/Domain-Model|Domain model]] and [[02_System/Data-Relationships|relationships]]: implemented baseline vs planned schema extension.
+- [[02_System/Domain-Model|Domain model]] and [[02_System/Data-Relationships|relationships]]: implemented Barem and related domain relationships.
 - [[03_Decisions/Product-Decisions|Product decisions]]: Decisions 13a and 24.
 
-## Topic Evidence Consumer — Decision 25 (backend implemented 2026-11-13; UI in progress; acceptance pending KAN-357)
+## Roadmap Topic Evidence — Decision 25
 
 The agreed [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap extension]] consumes normalized practice question scores from the Barem result, retaining the latest result per core question then the five most recent distinct questions for each topic. Topic mean>=80 with five questions is achieved; this does not replace the weighted metric overall or reveal recruitment scores. Roadmap integration activated Barem per-core persistence for practice. Explicit delivered skips receive 0 for the Roadmap's topic score only (the report and overall leave unanswered questions out); unasked, ungraded or technically failed evidence and injection-flagged evaluations are excluded. A saved interview result remains valid if Roadmap linking must retry after failure.

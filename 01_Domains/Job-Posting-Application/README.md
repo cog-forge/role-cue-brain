@@ -39,11 +39,11 @@ Bridge the gap between technical interview preparation and career discovery. Rec
     * `closed`: Terminal closed state reached when all applications are terminal `approved` or `rejected`; unused capacity refunded.
     * `rejected`: Moderated and rejected by Administrator.
     * **Persistence Mapping (Settled 2026-10-29):** No `approved` status or independent `intake_status` column is added. Admin approval sets `status = 'open'`. A Posting with `status = 'open' AND interview_slot IS NULL` is approved but not yet open: not listed on the job board, public detail not reachable, applications refused (`INTAKE_NOT_OPEN`); the owning Recruiter and Admin still see it as approved, awaiting funding. Successful funding is the Recruiter's Open Intake action: setting `interview_slot` opens intake in the same step, with no separate Open Intake endpoint or button. Intake open = `status = 'open' AND interview_slot IS NOT NULL` (see [[02_System/Domain-Model|Domain Model]] and Decisions 13/16 in [[03_Decisions/Product-Decisions|Product Decisions]]).
-    * **Implementation alignment in progress (2026-10-29):** Code is being aligned so the job board and apply require funded capacity. Until that lands, the interim behavior still applies: Admin approval opens intake immediately, so Candidates may discover the Posting and apply before it is funded. CV approval and recruitment interview start already require funded capacity (they are refused while `interview_slot` is unset), and funding is accepted only while the Posting is `open`. This interim gap is being closed, not a decision change.
+    * **Implementation (PR #73):** The job board and posting detail enforce the funding gate. The API checks funding before CV upload and again when inserting under the Posting lock.
   * **Question Bank Preparation & Submit for Review:**
     * After confirming requirements (and an optional `refinement_note`), the Recruiter generates the core-question bank **once**; a second generation on an existing bank is refused, while a failed generation may be retried.
     * The Recruiter reviews and edits the bank (add, edit, delete) only while the Posting is `pending` or `rejected`. Questions can be added by hand only after the bank has been generated. Bank edits and Admin approval are serialized on the Posting, so an approval never opens a Posting with an empty bank.
-    * Generating the bank does **not** submit the Posting. The Recruiter explicitly **submits for review**; submission requires a non-empty bank. A `rejected` Posting may regenerate and edit its bank, then **resubmits**.
+    * Generating the bank does **not** submit the Posting. The Recruiter explicitly **submits for review**; submission requires a grading-ready bank that covers active metrics within the question limit. A `rejected` Posting may regenerate and edit its bank, then **resubmits**.
     * Admin approves or rejects only submitted Postings. Deleting the last question withdraws a submitted Posting from the Admin queue; it must be submitted again.
   * **Removal of Archive:** `Archive Job Posting` is removed from RoleCue's product contract. It is not a supported capability or lifecycle state.
 * **Interview Slot (`job_postings.interview_slot`):**
@@ -56,7 +56,7 @@ Bridge the gap between technical interview preparation and career discovery. Rec
   * Starting the interview consumes one funded slot strictly on the Candidate's **first successful start**, when the Application's single recruitment session is created. Reconnecting to or resuming that active session does **not** consume another.
   * Unused interview capacity (`interview_slot` minus consumed sessions) is refunded as coins back into the Recruiter's personal wallet upon **terminal Job Posting auto-close** (`Refund unused JP Candidate Slot`), exactly once per Posting. An unfunded Posting has nothing to refund.
 * **Application Intake (Open vs. Close):**
-  * **Open intake:** Recruiter opens intake by successfully funding `interview_slot` after moderation approval; there is no separate Open Intake step. Candidates can discover and submit only when `status = 'open' AND interview_slot IS NOT NULL`; `status = 'open'` alone means approved, not open (interim implementation still accepts applications before funding until alignment lands). Candidates may submit an **UNLIMITED** number of Applications/CVs; submissions are **NOT limited by interview capacity**.
+  * **Open intake:** Recruiter opens intake by successfully funding `interview_slot` after moderation approval; there is no separate Open Intake step. Candidates can discover and submit only when `status = 'open' AND interview_slot IS NOT NULL`; `status = 'open'` alone means approved, not open. Candidates may submit an **UNLIMITED** number of Applications/CVs; submissions are **NOT limited by interview capacity**.
   * **Close intake (`status = 'intake_closed'`):** Halts receiving new applications. Executed manually by the Recruiter (*Close Job Posting Intake*) or automatically by the System Handler (*Close Job Posting When Meet Configured Limitation* upon reaching `interview_slot` approved candidates).
   * **Close Intake Invariant:** Closing intake automatically **REJECTS** all remaining Applications that are still unscreened or not approved to proceed to interview. Candidates already approved for interview (`interview_eligible`) remain eligible and may complete their interviews. Close intake itself does **not** refund interview capacity and is **not** terminal Job Posting close. There is **NO Reopen Intake flow** and **NO manual End Recruitment command**.
   * **Close Intake Chaining & Repeat:** After closing intake, the terminal close rule is evaluated in the same operation. When no Application is still in progress (including a Posting that never received an Application), the Posting goes straight to terminal `closed`, and the unused-slot refund comes from that terminal-close step. Calling Close Intake again on an `intake_closed` or `closed` Posting succeeds without changing anything.
@@ -82,7 +82,7 @@ Bridge the gap between technical interview preparation and career discovery. Rec
 
 ---
 
-### Planned grading preparation — Decision 24
+### Barem grading preparation — Decision 24
 
 Recruiter can author/copy private rubrics or select system templates. Each question references one allowed rubric and stores expected_answer; each criterion references one metric. Review expected answers and assignments in groups before submission; keep existing metric weights/equal defaults. Submitted content changes must require review again, with transaction details in [[01_Domains/Evaluation/Scoring-Rubrics-Spec|Barem/metric scoring spec]]. Rubrics and question grading metadata lock when approved/used; no snapshot/version feature is added.
 
@@ -118,7 +118,7 @@ Recruiter can author/copy private rubrics or select system templates. Each quest
 
 ## 4. Main Domain Flow
 
-This is the ratified business sequence. Approval sets `open`; successful funding of `interview_slot` is the Open Intake action, with no invented statuses or fields (persistence mapping settled 2026-10-29, Section 2). Implementation alignment is in progress; until it lands, the interim implementation accepts applications before funding.
+This is the ratified business sequence. Approval sets `open`; successful funding of `interview_slot` is the Open Intake action, with no invented statuses or fields (persistence mapping settled 2026-10-29, Section 2). The job board and application submission both enforce funding (PR #73).
 
 ```mermaid
 sequenceDiagram
@@ -139,7 +139,7 @@ sequenceDiagram
     Recruiter->>System: Generate single Question Bank once (core_questions)
     Recruiter->>System: View/edit core questions & review evaluation settings (custom or defaults)
     Recruiter->>System: Select company 3D model and Voice Profile
-    Recruiter->>System: Submit Job Posting for review (non-empty bank required)
+    Recruiter->>System: Submit Job Posting for review (grading-ready bank and metric coverage required)
     System->>DB: Mark submitted (review_submitted = true, enters Admin queue)
     Admin->>System: Approve Job Posting
     System->>DB: Set status = open (interview_slot unset, approved but not yet open)
@@ -153,7 +153,6 @@ sequenceDiagram
     end
     Pay-->>Recruiter: Funding committed, intake now open (Duplicate requests do not charge or allocate twice)
     Note over System,DB: Intake open means status open with interview_slot set, no separate Open Intake step
-    Note over System,DB: Alignment in progress, interim code still accepts applications before funding
 
     Note over Candidate,Recruiter: 3. Unlimited Application Intake & Immediate Visibility
     Candidate->>System: Browse approved, funded Postings (intake open)
@@ -190,7 +189,7 @@ sequenceDiagram
         Note over Candidate,System: Runs locked company model & Voice Profile, captures video/audio & transcript
         System->>DB: Store Interview Result & recruitment recordings
         System->>DB: Attach Interview Result & recordings to Application
-        System-->>Candidate: Display overall score (Recordings/transcripts hidden)
+        System-->>Candidate: Display recruitment status only
     end
     opt Candidate fails to complete interview before interview_deadline
         System->>DB: Deadline expired -> Auto-reject Application (Status: REJECTED - Terminal)
@@ -241,7 +240,7 @@ sequenceDiagram
    * Posting-level evaluation weights are separate from the question bank; Recruiters may customize them or use the valid equal-split defaults defined in Decision 13a.
 4. **Approval and Interview Presentation Lock:**
    * A Recruiter must select the company 3D interviewer model and Voice Profile before submitting a Job Posting for Admin approval.
-   * Discovery and applications require moderation approval and successful wallet-coin funding; funding is the Recruiter's Open Intake action. Mapping settled 2026-10-29 without schema change (no `approved` status or `intake_status` field): intake open = `status = 'open' AND interview_slot IS NOT NULL`; approved but unfunded Postings refuse applications (`INTAKE_NOT_OPEN`). Implementation alignment in progress (2026-10-29): until it lands, the interim implementation accepts applications before funding (Section 2); CV approval and interview start already require funded capacity.
+   * Admin approval sets `open` with `interview_slot` unset. Successful funding opens intake in the same operation. Candidate discovery and submission require `status = 'open' AND interview_slot IS NOT NULL`, subject to the Recruiter's effective lock. The API checks funding before CV upload and again under the Posting lock at insert (Decisions 13/13b, PR #73).
    * A Job Posting interview always uses its locked company 3D model and Voice Profile. The Candidate cannot override them.
 5. **Immediate Application & CV Visibility:**
    * The Application and uploaded CV/resume exist and are immediately visible to the owning Recruiter upon submission.

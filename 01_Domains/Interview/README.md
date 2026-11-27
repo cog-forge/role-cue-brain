@@ -20,7 +20,7 @@ The **Real-Time Interview Simulation Domain** coordinates the live technical int
 
 ## 1. Purpose
 
-Orchestrate a lifelike, conversational technical interview simulation. Executes assessment plans defined by internal question-bank blueprints, samples a random set of core questions with bounded follow-ups, synchronizes spoken audio with 3D avatar facial animations, and captures rich conversation turns and recruitment recordings for evaluation.
+Orchestrate a lifelike, conversational technical interview simulation. Executes assessment plans defined by internal question-bank blueprints, assigns core questions using metric coverage and random fill with bounded follow-ups, synchronizes spoken audio with 3D avatar facial animations, and captures rich conversation turns and recruitment recordings for evaluation.
 
 ---
 
@@ -28,14 +28,14 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
 
 * **Interview Configuration (Composite Capability):**
   A single setup capability whose visual and vocal selection depends on the interview origin:
-  * **Target JD for Practice:** The Candidate chooses an available system 3D interviewer or eligible model from their personal avatar inventory, an available Voice Profile and a 3D environment (no difficulty or duration, settled 2026-11-18). Only the Candidate's **own** inventory avatars are eligible (another user's personal avatar is never usable), and the Voice Profile must be active. No system avatar presets are currently persisted.
+  * **Target JD for Practice:** The Candidate chooses an eligible avatar from their own inventory, an active Voice Profile and a room. Purchased copies use the same ownership check. The wizard stores these presentation choices (Decision 6).
   * **Recruiter Job Posting:** The Recruiter selects the company 3D interviewer model and Voice Profile before Job Posting approval. The Candidate must use those locked settings and cannot override them; a recruitment start that names its own avatar or voice is refused.
-  * **Saved setup (KAN-231, PR #165, 2026-11-23):** the choice is saved without starting an interview (`interview_setups`, one per Role Profile or Application) and `GET /interview-setups/{practice|recruitment}/{id}` answers readiness with blockers computed from live data. Recruitment saves only the environment. Saving never charges or takes a slot; the start flow does not yet re-check it. Decision 6 has the rules.
+  * **Saved setup (KAN-231, PRs #165 and #169–171):** One setup per Role Profile or Application, with live readiness blockers. Practice saves avatar, voice and room; recruitment saves the room. Saving spends no coins or slot. Start revalidates readiness before creating a new session. Resume preserves the original session and selection. The Candidate’s account export includes their saved setups (Decision 6).
 * **Interview Blueprint (Core-Question Bank):**
   A conceptual and product term for the persistent **core-question bank** generated after human confirmation of extracted skills, requirements, and seniority context:
   * Persistent storage utilizes `core_questions`; there is **no separate Blueprint table** in the database.
   * Exactly **one current question bank** exists per JD (absent until generated).
-  * Contains ONLY the persistent pool/list of core questions. Rubrics and posting weights remain separate entities; the 2026-11-07 target adds a rubric reference and private expected_answer to each core question (Decision 24).
+  * Contains ONLY the persistent pool/list of core questions. Rubrics and posting weights remain separate entities; Barem adds a rubric reference and private `expected_answer` to each core question (Decision 24).
   * **Role Access Invariant:** Strictly **hidden from Candidates** (Candidates never view, edit, or confirm question banks). Recruiters **can** view and edit core questions within the question bank generated for their own Job Postings while the Posting is `pending` or `rejected` (locked from `open` onward).
   * *Separation:* Evaluation weights and scoring settings are configured separately and are not embedded into the question bank.
 * **Interview Session (`interviews`):**
@@ -56,7 +56,7 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
     * The recording is one continuous camera and microphone take (VP8/Opus, about 4 MB per minute; Safari uses MP4). It is buffered in the browser across a reload and joined into one file, so until the upload completes it exists only in the browser that recorded it.
     * The Candidate sees upload states (recording, uploading, retrying, ready, failed) and their own `record_status`, but never a replay.
     * Upload failures retry and finally end `failed`; the interview is never cancelled for it.
-    * The recording is kept 90 days after the Application's final decision, then deleted (job pending KAN-174).
+    * The recording is kept 90 days after the Application's final decision, then deleted by a System Handler job using `applications.decided_at`.
 * **Persistent Session Question Mapping (`interview_questions`):**
   The questions assigned to an interview are explicitly persisted in `interview_questions`, linking each session turn position (`(interview_id, position)`) to its source `core_question_id REFERENCES core_questions(id)`. This relational link guarantees that historical sessions remain permanently traceable and reproducible without requiring an unnormalized `blueprint_snapshot` column.
 * **Conversational Turns (`conversation_turns`):**
@@ -68,7 +68,7 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
   * Deciding whether to follow up and generating follow-up question wording are distinct responsibilities.
   * **Implemented (KAN-56, 2026-11-03; Decision 14):** $x$ = `interview.question_limit` (8); at most `INTERVIEW_FOLLOW_UP_LIMIT` (default 1) follow-ups per core question. Each decision has a 5 s timeout, and any failure moves to the next core question. While transitioning, the engine runs the follow-up decision before the next turn; it adds about 1–4 s.
   * Coverage policy and handling of a bank smaller than $x$ remain open product decisions.
-  * No specific external decision vendor (such as Jev/TypeSafe) has been selected; Jev is tentative and not approved. Decisions go through the `FollowUpDecider` seam.
+  * Follow-up decisions use the configured chat route or the optional Clef decision adapter (Decisions 14 and 21).
 
 ---
 
@@ -115,16 +115,16 @@ stateDiagram-v2
     QuestionLoopDecision --> INTERVIEWER_SPEAKING: Ask bounded follow-up OR next core question
     QuestionLoopDecision --> COMPLETED: Core questions finished or horizon reached
 
-    COMPLETED --> [*]: Transcript (and recruitment recordings) passed to Evaluation
+    COMPLETED --> [*]: Stored answers passed to Evaluation
 ```
 
 ### Turn Orchestration Loop:
 The live runtime (KAN-52) implements this loop over a WebSocket; the authoritative message contract is `docs/interview-ws-protocol.md` in the code repository. The server drives the states, the socket never charges or creates a session, each answer is one recording of at most 3 minutes (or a typed fallback), and speech-to-text sits behind a `Transcriber` boundary that transcribes one complete answer per turn, with no partial or streaming transcript. `main` ships only the development fake; an Azure Speech provider exists on the `dev/azure-stt` branch for end-to-end runs; local Whisper is KAN-55 (Khang).
 1. **Core Question Sampling:** At session start, the runtime samples a random set of $x$ core questions from the Blueprint's question bank.
 2. **Question Delivery:** TTS synthesizes the interviewer's speech with synchronized facial blend-shape visemes.
-3. **Candidate Answer:** The Candidate answers by voice. Voice Activity Detection (VAD) monitors speech boundaries and audio streams to STT.
+3. **Candidate Answer:** The Candidate answers by voice. The browser sends recorded answer chunks over the WebSocket. The API passes the complete answer to the configured transcriber.
 4. **Adaptive Follow-Up Analysis:** The runtime analyzes the Answer against the Interview Context to determine whether to trigger a bounded follow-up or proceed to the next core question. Deciding whether to follow up and generating follow-up wording are decoupled responsibilities without premature vendor lock-in.
-5. **Loop or Evaluation:** When all core questions and bounded follow-ups are completed, the session finalizes and hands the turn transcript (and recruitment recordings, if applicable) to the Evaluation Domain.
+5. **Loop or Evaluation:** When all core questions and bounded follow-ups are completed, the session finalizes and hands the stored answers to Evaluation. Recording upload and Recruiter access follow their own lifecycle.
 
 ---
 
@@ -135,7 +135,7 @@ The live runtime (KAN-52) implements this loop over a WebSocket; the authoritati
 2. **Requirement Confirmation Precedes Blueprint Generation:**
    Extracted requirements must be reviewed and explicitly confirmed before the question-bank Blueprint is generated.
 3. **Single Current Blueprint per JD:**
-   Each Target JD or Job Posting has at most **one current Blueprint** containing its question bank (absent until generated). Changing difficulty or configuration does not spawn multiple current banks.
+   Each Target JD or Job Posting has at most **one current Blueprint** containing its question bank (absent until generated). Changing presentation preserves the current bank.
 4. **Start Charging Boundary vs. Resume:**
    * A practice interview is debited in coins (5 coins) from the Candidate's personal wallet **upon session start**, not when it finishes. Starting again while an unfinished practice session exists for the same Role Profile returns that session without charging; a retried start with the same idempotency key returns the session it created.
    * A recruitment interview consumes one prepaid interview slot funded by the Recruiter strictly upon the Candidate's **first successful start**, when the Application's single recruitment session is created. The Candidate is **never** charged.
@@ -150,11 +150,11 @@ The live runtime (KAN-52) implements this loop over a WebSocket; the authoritati
 7. **Session Question Mapping Preservation:**
    Every session persists its assigned questions in `interview_questions`, linking each turn position to its `core_question_id`. Historical sessions remain permanently reproducible and auditable even if the JD question bank is modified later.
 8. **Question Selection & Bounded Follow-Up Policy:**
-   Simulation selects a random sample of $x$ = 8 core questions (`interview.question_limit`), frozen at start, and asks at most `INTERVIEW_FOLLOW_UP_LIMIT` (default 1) follow-ups per core question. Each decision is bounded by a 5 s timeout and skips to the next core question on failure (Decision 14). Coverage policy and small-bank handling remain open. No specific decision vendor (such as Jev/TypeSafe) is selected; Jev is tentative and unapproved.
+   The start freezes the selected core questions (default target eight). The sampler prioritizes rubric metric coverage and fills remaining positions randomly. Recruitment enforces coverage before starting; practice uses best effort (Decision 24). Each core question allows up to `INTERVIEW_FOLLOW_UP_LIMIT` follow-ups (default one), further bounded by the saved guideline version and a live decision budget.
 9. **Graceful 2D Degradation:**
    If a client device lacks WebGL acceleration, the system provides seamless fallback to an animated 2D audio waveform display without interrupting voice dialogue (KAN-217). If a 3D room fails or times out, the room falls back to its photographic still (Decision 23).
 10. **Abandoned Session Cleanup:**
-    If no question is delivered and no answer is stored for **15 minutes** (`JOBS_ABANDONED_SESSIONS_TIMEOUT`), the **System Handler** ends the session through the same idempotent end path as a normal completion or a Leave. It sets `end_reason = abandoned` and evaluates what was answered; a session with no answers ends with a failed evaluation. Activity is derived from existing timestamps (`started_at`, `asked_at`, `answered_at`); no heartbeat column exists (Decision 20).
+    The **System Handler** ends a session using the same idempotent path as completion or Leave after inactivity (default **15 minutes**, `JOBS_ABANDONED_SESSIONS_TIMEOUT`). The clock starts from the latest of session start, a delivered question or a stored answer. Recruitment abandonment applies while the Application is still eligible; deadline expiry is handled separately.
 11. **Leave Ends the Interview (no pause):**
     Leave asks for confirmation, then submits immediately (`POST /interviews/{id}/complete`). The session is evaluated as usual; unanswered core questions stay unanswered, and the report says how it ended (`end_reason` = `completed`, `left` or `abandoned`). A recruitment Application moves on exactly as after a normal completion. An accidental disconnect is not a leave (Decision 20).
 12. **Interviewer Performance:**
@@ -181,14 +181,14 @@ The live runtime (KAN-52) implements this loop over a WebSocket; the authoritati
 
 ## 7. External Integrations
 
-* **LLM Provider:** Generates internal question banks, analyzes candidate answers, and assists in dialogue orchestration. (Follow-up decision provider unselected; Jev is tentative and not approved).
+* **LLM Provider:** Generates internal question banks, analyzes candidate answers, and assists in dialogue orchestration. (see Decisions 14 and 21).
 * **STT Provider:** Transcribes candidate spoken audio to text.
 * **TTS Provider:** Synthesizes realistic interviewer voice audio and supplies viseme timing metadata for avatar lip-sync animation.
 
-## Planned Roadmap Practice Extension — Decision 25
+## Roadmap Practice — Decision 25
 
-Agreed 2026-11-07; backend implemented and merged 2026-11-13, UI in progress, end-to-end acceptance pending KAN-357 (not released). Practice may be general (focus_item_id=NULL) or focused on one owned Roadmap topic. Focus does not change the profile's target/seniority. Sample only that topic, prioritize unseen questions/unachieved topics while preserving Barem metric coverage, and validate/top up topic coverage before start. Default8 core questions and5 coins/start remain; resume is free and retains the original focus. A new focus request cannot rewrite an unfinished session or double-charge. Recruitment has no Roadmap focus/evidence. After finalized successful Barem evaluation, question results update topic history; question-level scores must first be available for practice. Explicit skips are0, unasked/evaluation-error cases are not. Implemented: `POST /interviews` accepts `focus_item_id`; the answer carries the stored `focus_item_id` and `resumed`; an open practice session of the profile is returned (200) with its own focus. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec, section 13.4]].
+Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evidence and still needs a manual browser end-to-end run. Practice may be general (focus_item_id=NULL) or focused on one owned Roadmap topic. Focus does not change the profile's target/seniority. Sample only that topic, prioritize unseen questions/unachieved topics while preserving Barem metric coverage, and validate/top up topic coverage before start. Default eight core questions and five coins per start remain; resume is free and retains the original focus. A new focus request cannot rewrite an unfinished session or double-charge. Recruitment has no Roadmap focus/evidence. After finalized successful Barem evaluation, question results update topic history; question-level scores must first be available for practice. Explicit skips are zero, unasked/evaluation-error cases are not. Implemented: `POST /interviews` accepts `focus_item_id`; the answer carries the stored `focus_item_id` and `resumed`; an open practice session of the profile is returned (200) with its own focus. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec, section 13.4]].
 
-## Planned Purchased Avatar Eligibility — Decision 26
+## Purchased Avatar Eligibility — Decision 26
 
-A paid Marketplace copy is a distinct avatar row in the buyer's own inventory; existing avatar selection, ownership and posting-locked interviewer rules remain. Model storage resolves through shared avatar_assets after implementation; a buyer does not gain access to the seller's private avatar row. Seller delist/source deletion does not swap/remove an interviewer already granted to a buyer. No per-use transaction/license-status lookup is introduced. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Marketplace spec]] (agreed 2026-11-07, implemented 2026-11-16 to 2026-11-18).
+A paid Marketplace copy is a distinct avatar row in the buyer's own inventory; existing avatar selection, ownership and posting-locked interviewer rules remain. Model storage resolves through shared `avatar_assets`; a buyer does not gain access to the seller's private avatar row. Seller delist/source deletion does not swap/remove an interviewer already granted to a buyer. No per-use transaction/license-status lookup is introduced. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Marketplace spec]] (agreed 2026-11-07, implemented 2026-11-16 to 2026-11-18).

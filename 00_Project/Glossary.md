@@ -32,7 +32,7 @@ This document establishes unambiguous, locked definitions for core concepts acro
 A Job Description provided by a Candidate (pasted plain text or uploaded PDF) to tailor a technical interview simulation. It contains target role requirements, expected technical stacks, and seniority expectations. Owned exclusively by the Candidate. Also referred to as Target JD or Role Profile practice input. A Role Profile (`role_profiles`) exists only for Candidate self-practice; Recruiters have no Role Profile.
 
 ### Job Posting
-A formal job vacancy created by a Recruiter from JD-like content and representing an employer opening. It serves as the company's Job Description. A Recruiter confirms requirements, prepares the core-question bank, valid evaluation settings (optional custom weights or equal-split defaults), and company 3D interviewer model and Voice Profile before submitting for Admin moderation. Approval → successful wallet-coin funding (the Recruiter's Open Intake action) gates discovery and applications. The core-question bank is generated once and editable only while the Posting is `pending` or `rejected`; the Recruiter explicitly submits the Posting for review, which requires a non-empty bank, and Admin moderates only submitted Postings. The Job Posting enum has only `pending`, `open`, `intake_closed`, `closed`, and `rejected`, with no `approved` value or independent `intake_status` column. Persistence mapping (settled 2026-10-29): approval sets `open`; `open` with `interview_slot` unset is approved but not yet open (applications refused with `INTAKE_NOT_OPEN`); intake is open once `interview_slot` is set. Implementation alignment is in progress; until it lands, the interim implementation accepts applications before funding (Decisions 13/16). Recruitment workflow stops at Approve / Reject Application.
+A formal job vacancy owned by a Recruiter and backed by the company's Job Description. The Recruiter confirms requirements, prepares a grading-ready question bank, sets or accepts default evaluation weights, and selects company presentation for moderation. Approval marks the Posting `open`; funding `interview_slot` makes it available for discovery and CV applications (Decisions 13/13b, PR #73).
 
 ### Extracted JD
 The structured, normalized technical competency data produced by the AI extraction pipeline from raw JD text. Consists of a validated title, optional seniority level, categorized technical skills (languages, frameworks, databases, tools, technologies, domain knowledge), and requirement flags (`required` vs. `preferred`). Soft/behavioral skills are excluded. Human confirmation of extracted requirements is required before Blueprint generation.
@@ -42,7 +42,7 @@ Natural-language customization instructions provided by the Candidate during the
 
 ### Interview Configuration
 The execution parameters that determine an interview's presentation and runtime context.
-* **Target JD for Practice:** The Candidate chooses an available system 3D interviewer or eligible model from their **own** personal avatar inventory (never another user's), an active Voice Profile, a virtual 3D environment, difficulty (`easy`, `medium`, or `hard`), and duration.
+* **Target JD for Practice:** The Candidate saves an eligible avatar from their own inventory, an active Voice Profile and a room against the Role Profile. The new-session start checks these choices and the current readiness blockers (Decision 6).
 * **Recruiter Job Posting:** The Recruiter selects the company 3D interviewer model and Voice Profile before Admin approval. Candidates must use those settings and cannot override them.
 
 ### Interview Blueprint
@@ -109,7 +109,7 @@ A customized 3D humanoid avatar created through RoleCue's embedded free Avaturn 
 The evaluation dimensions used to score technical interview performance (`metrics`), separate from the Core Question Bank. For a Job Posting, Recruiter may select a metric subset with custom percentages totaling 100%; absent custom configuration, effective equal-split defaults apply (currently five active metrics at 20% each). `configured=false` and `using_defaults=true` are valid and do not block approval. Editing is allowed in `pending`/`rejected`, locked in `open`/`intake_closed`/`closed`, subject to the finalized technical state mapping (Decision 13a). Scores are persisted in `score_details`.
 
 ### Performance Report
-The comprehensive evaluation summary generated upon completion of an Interview Session. Persisted directly across `interviews.score`, `interviews.feedback`, `score_details (interview_id, metric_id, score)`, and `conversation_turns.feedback`. Displays an overall score (0–100), competency breakdowns, radar chart, turn-by-turn question reviews with model answers, and a prioritized study roadmap.
+The authorized summary of a completed interview. Barem results live in `interview_criterion_scores`, `score_details`, and `interviews` (score, outcome, and summary). The practice report can show question feedback, metric scores and the overall when available. An owned completed practice report can be printed as a PDF. The Learning Roadmap derives its own progress from eligible practice results (Decision 25).
 
 ### Blend-Shape Visemes
 Facial morph target blend-shapes corresponding to phonemic sounds, used to animate the virtual interviewer's mouth in real-time synchronization with TTS audio.
@@ -130,8 +130,8 @@ Private question-specific reference material in core_questions.expected_answer T
 ### Question Score vs Session Metric vs Overall
 Question score sums/normalizes all criterion points for question detail. Session metric score averages the corresponding question-level metric scores and is stored in score_details. Overall applies posting metric weights to session metrics and is stored in interviews.score. Whole-question scores are not averaged into overall in this design. See [[01_Domains/Evaluation/Scoring-Rubrics-Spec|the worked example: question totals 70/50, session metrics 70/50, overall 62]].
 
-### Learning Roadmap (Agreed 2026-11-07; Implementation Pending)
-*Status 2026-11-14: backend implemented and merged 2026-11-13; UI in progress; acceptance pending KAN-357.* One private learning path per Candidate Role Profile. Its row exists at profile creation; ordered knowledge topics are generated from user-confirmed requirements. A general/focused practice session contributes evidence only to topics actually evaluated. No recruitment results contribute. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec]].
+### Learning Roadmap
+*Backend and UI merged; browser acceptance is pending KAN-357.* One private learning path per Candidate Role Profile. Its row exists at profile creation; ordered knowledge topics are generated from user-confirmed requirements. A general/focused practice session contributes evidence only to topics actually evaluated. No recruitment results contribute. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec]].
 
 ### Roadmap Topic / Item
 A knowledge subject such as SQL or Go concurrency, ordered by position for linear rendering. It is distinct from a rubric question type and an evaluation metric. There is no user-edited activity completion in MVP.
@@ -139,7 +139,7 @@ A knowledge subject such as SQL or Go concurrency, ordered by position for linea
 ### Topic Score, Roadmap Progress and Generation Status
 Topic score averages the five most recent distinct core-question results after retaining only the latest attempt per core question; fewer than five is provisional. Five with average>=80 is achieved. Progress is the percentage of topics achieved; all topics must be achieved for a nonempty ready Roadmap to be completed. Status can fall after lower new results. generation_status describes content preparation and is separate from derived learning_status. None of these replaces interviews.score or score_details.
 
-### Avatar Asset / Avatar Inventory Row (Agreed 2026-11-07; Implementation Pending)
+### Avatar Asset / Avatar Inventory Row
 Avatar asset is the immutable model/file stored independently of an inventory. An avatar row is one user's selectable copy, linking inventory_id to asset_id with its own name/personality. Multiple owned avatar rows may share a model without sharing private inventory access.
 
 ### Avatar Listing / Marketplace Purchase Description

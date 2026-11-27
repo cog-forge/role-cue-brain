@@ -32,7 +32,7 @@ Provide a lifelike, engaging human presence during virtual technical interviews.
 * **Blend-Shape Visemes:**
   Standardized mouth blend-shapes corresponding to phonemic sounds. Morph target weights are interpolated in real time based on timestamped viseme frames delivered with TTS audio.
 * **Personal 3D Avatar (`avatars`) & Inventory (`inventories`):**
-  An accepted capability delivered through RoleCue's embedded free Avaturn iframe experience. Avaturn handles capture instructions, photo validation, retakes, preview generation, customization, and final GLB generation. RoleCue receives the GLB, converts it to VRM, persists the VRM production asset in `avatars (inventory_id, name, model_path, personality)`, and associates it with the owning user's inventory (`inventories`).
+  An accepted capability delivered through RoleCue's embedded free Avaturn iframe experience. Avaturn handles capture instructions, photo validation, retakes, preview generation, customization, and final GLB generation. RoleCue receives the GLB, converts it to VRM, persists the VRM file key in `avatar_assets.model_path` and creates an owned `avatars` row with `inventory_id`, `asset_id`, name and personality.
 * **Both-Role Avatar Inventory Ownership:**
   Every **Candidate** and **Recruiter** starts with **3 personal avatar storage slots** (`inventories.slot`), ratified on **2026-10-20** (Decision 7). **Administrators do NOT have a personal avatar inventory.**
 * **Avatar Storage Capacity (Storage Slots Only):**
@@ -40,7 +40,7 @@ Provide a lifelike, engaging human presence during virtual technical interviews.
   * **Initial Capacity & API Authority:** Every Candidate and Recruiter starts with 3 storage slots. The frontend reads actual capacity from the authoritative API because purchases can increase it; 3 is the initial allocation, not a permanent frontend limit. Purchased slots are permanent capacity; deleting an avatar frees its slot.
   * **No Generation Fee:** There is **no** separate avatar generation fee (Settled 2026-10-27, Decision 7). Effectively, an avatar beyond the free capacity costs 1 coin (the slot it needs).
 * **Free Creation While a Slot Is Available:**
-  Opening the avatar creator, Avaturn capture, GLB generation, GLB-to-VRM conversion, and VRM persistence cost nothing as long as the user has a free storage slot. Capacity purchases remain a separate charge; Decision 26 adds payment to a seller for listed avatar copies (agreed future scope, implementation pending).
+  Opening the avatar creator, Avaturn capture, GLB generation, GLB-to-VRM conversion, and VRM persistence cost nothing as long as the user has a free storage slot. Capacity purchases remain a separate charge; Decision 26 adds payment to a seller for listed avatar copies (implemented on `main`).
 * **Voice Profile (`voices`):**
   A synthesized vocal persona sourced from third-party Text-to-Speech (TTS) providers. Encapsulates voice name, status (`is_active`), and provider identity (`provider`, `provider_voice_id`, `locale`, `gender`). Curated and managed exclusively by Administrators. Only an active Voice Profile can be selected for a practice session.
   * **Provider Sync (KAN-201, 2026-10-30):** The Admin "Sync from provider" action upserts voices by `(provider, provider_voice_id)`. Voices the provider no longer offers become `is_active = false` and are never deleted, so historical sessions and postings keep their reference. A provider failure or invalid response leaves the catalog unchanged. The sync keeps only standard neural `en-US` voices (`TTS_SYNC_LOCALES=en-US`, Azure `VoiceType` `Neural`; decided 2026-10-30). The reason is that the interview speaks one language and one accent, US English; blend shapes are not limited to en-US (Azure lists them for about 47 locales, while SVG visemes are en-US only). HD voices (`DragonHD…`, `DragonHDOmni…`) are excluded because Microsoft documents that they do not support `<mstts:viseme>`. Multilingual voices (`…MultilingualNeural`, including Turbo) are excluded because Azure lists them as a separate type and does not state viseme support for them. Whether every standard en-US voice actually returns visemes and blend shapes is verified per voice in KAN-248.
@@ -110,12 +110,12 @@ flowchart TD
 2. **Avatar Slots Represent Storage Capacity:**
    The initial 3 slots represent storage capacity; each saved avatar occupies one slot. At capacity, creation is refused (`INVENTORY_FULL`) and the user must remove an existing model or purchase additional capacity slots using wallet coins (1 coin per slot, 1–10 slots per purchase, debited atomically through the shared ledger). Purchased slots are permanent capacity; deleting an avatar frees its slot. The frontend reads actual capacity from the authoritative API.
 3. **No Separate Generation Fee:**
-   Avatar creation (Avaturn capture, GLB generation, GLB-to-VRM conversion, and VRM persistence) costs nothing as long as the user has a free storage slot (Settled 2026-10-27, Decision 7). Capacity purchases remain a separate charge; Decision 26 adds paid avatar copies from user listings (implementation pending); effectively, an avatar beyond the free capacity costs 1 coin (the slot it needs).
+   Avatar creation (Avaturn capture, GLB generation, GLB-to-VRM conversion, and VRM persistence) costs nothing as long as the user has a free storage slot (Settled 2026-10-27, Decision 7). Capacity purchases remain a separate charge; Decision 26 adds paid avatar copies from user listings; effectively, an avatar beyond the free capacity costs 1 coin (the slot it needs).
 4. **Embedded Avaturn Free Iframe Boundary:**
    RoleCue embeds the free Avaturn iframe directly. Avaturn owns capture instructions, photo collection, validation and retakes, preview generation, customization, and final GLB generation. RoleCue does not orchestrate these steps through Avaturn Pro APIs or backend reconstruction calls.
 5. **VRM is the Production Artifact:**
    RoleCue receives Avaturn's final GLB as an intermediate payload, converts it to standardized VRM, persists the VRM asset, and associates it with the owning user (`user_id`).
-6. **Minimal Marketplace Extension (Decision 26; Implementation Pending):**
+6. **Minimal Marketplace Extension (Decision 26):**
    The former Marketplace exclusion is superseded. Candidate/Recruiter sellers can publish moderated listings and buyers receive owned avatar copies using coins. No cash-out, fee engine, resale or purchase entitlement manager; existing private avatar flow remains.
 7. **Admin Governance Boundary:**
    * **Admin DOES manage:** Voice Profiles sourced from TTS providers (viewing, fetching, deleting).
@@ -146,6 +146,6 @@ flowchart TD
 * **TTS Provider:** Synthesizes spoken voice audio and produces phoneme/viseme timing metadata for facial blend-shape animation. **Azure AI Speech** is the selected provider (2026-10-29); see [[02_System/Integrations|Integrations]] §3.3 for the current viseme delivery status.
 * **Avaturn:** Provides the embedded free iframe experience for capture, validation, preview, customization, and final GLB generation. RoleCue receives the final GLB and performs GLB-to-VRM conversion and VRM persistence.
 
-## Planned Shared Assets and Marketplace — Decision 26
+## Shared Assets and Marketplace — Decision 26
 
-Agreed 2026-11-07; implementation pending. Current baseline stores model_path on avatars. Target moves it into avatar_assets and adds avatars.asset_id for original and purchased rows. Each user retains separate inventory/avatar IDs; file bytes may be shared. Do not delete a shared file when only the source avatar is removed; account erasure/cleanup must preserve other users' references. No preview_path/source columns or purchase table. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the approved spec]] for all fields and minimal purchase-description flow.
+Marketplace API and UI are on `main` (PRs #155–158, #160 and #163). KAN-375 tracks end-to-end acceptance. Owned avatar rows reference the shared `avatar_assets` file via `avatars.asset_id`. Source-avatar deletion and account erasure preserve assets that still have avatar or listing references. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Marketplace spec]].

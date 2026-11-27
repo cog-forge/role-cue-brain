@@ -1,7 +1,7 @@
 ---
 title: Avatar Marketplace — đặc tả MVP tinh gọn
 date: 2026-11-07
-status: business-approved-implementation-pending
+status: implemented-acceptance-pending
 tags:
   - domain
   - avatar-marketplace
@@ -13,10 +13,10 @@ aliases:
 
 # Avatar Marketplace — đặc tả MVP đã chốt
 
-Ngày: 2026-11-07. **Product owner đã duyệt phạm vi, yêu cầu sync Brain và trình task plan trước Jira. Implementation chưa thực hiện.**
+Phạm vi được duyệt ngày 2026-11-07. API và UI đã merge vào `main` (PR #155–158, #160, #163). Nghiệm thu end-to-end theo KAN-375, ảnh preview do người bán chụp theo KAN-381 và cập nhật tài liệu chính thức theo KAN-376.
 
 > [!important] Nguồn chuẩn
-> Đây là business/spec đã đồng ý cho MVP, không phải tuyên bố tính năng có trên application main. Target DB/API/index/lock contract cần technical review khi triển khai. Decision 26 thay phạm vi loại Marketplace cũ của Decision 10. Task execution thuộc repo ứng dụng/Jira sau duyệt, không đưa tiến độ sprint vào Brain.
+> Decision 26 thay thế phần loại trừ Marketplace ở Decision 10. Các mục dưới đây mô tả phạm vi MVP, thiết kế và tiêu chí nghiệm thu. Quyền phân phối asset là điều kiện riêng trước khi bán thật.
 
 ## 1. Quyết định đã rõ
 
@@ -198,7 +198,7 @@ Nghiệm thu bắt buộc sau khi triển khai:
 - Ledger user→user cân bằng coins, không nhầm COIN trade với tiền thật PayOS; không partial wallet/ledger/inventory state.
 - Privacy/account erase, in-use avatar FK và owner permission trên asset signed access vẫn đúng.
 
-Phạm vi/usecases đã duyệt. Task plan tiếp theo cần user duyệt trước tạo Jira Marketplace. Các refinement kỹ thuật (retry/lock/migration/enum/index) không được thay scope 2 bảng mới, 1 FK avatar, 0 cột transaction. Fee/refund/cash-out/individual revoke không tự trở lại scope dưới tên task kỹ thuật.
+Các ca trên dùng cho nghiệm thu KAN-375. Schema đã áp dụng ở migration 000036 và dùng ledger hiện có cho giao dịch. Bảng quyền mua, phí, cash-out và hoàn tiền cho từng người mua nằm ngoài MVP.
 
 ## 10. Contract kỹ thuật và giới hạn cần thể hiện trong task
 
@@ -219,9 +219,9 @@ Phạm vi/usecases đã duyệt. Task plan tiếp theo cần user duyệt trư�
 ### Migration và giao diện tương thích
 
 - Đối chiếu tất cả consumer avatars.model_path: inventory/private model access, application/interviewer/public presentation theo quyền, account erase và test fixtures. Target cuối chỉ có avatar_assets.model_path và avatars.asset_id.
-- Có thể dùng add/backfill/switch/drop để tránh task đầu phá app hiện tại; compatibility column chỉ chuyển tiếp, không là hai nguồn đường dẫn lâu dài. Chốt cách deploy/dev reset riêng trước thực hiện; lượt spec không reset DB.
+- Migration 000036 thêm asset, backfill từ avatar hiện có, chuyển đường dẫn sang `avatar_assets.model_path` và bỏ cột cũ trên `avatars`.
 - API Marketplace theo envelope/snake_case/error/authorization conventions của repo. Catalog chỉ cho Candidate/Recruiter hợp lệ; không mở thêm capability Guest ngoài Decision11.
-- Routes dự kiến: marketplace listing list/detail, own listing create/edit/submit/delist, admin pending/review/suspend, checkout. Đây là contract đề xuất, chưa tuyên bố endpoint có sẵn. Pagination, bounds và stale-review guard phải được chốt trước code.
+- API đã có catalog, chi tiết, listing của mình, submit/delist, admin review/suspend và checkout. Xem [route table](https://github.com/cog-forge/rolecue/blob/31903339b2be06a64299b3e4e0ac8e74b893f70a/api/internal/router/router.go) để đối chiếu contract hiện hành.
 - UI vi/en, loading/empty/error/retry, keyboard/mobile, giá/slot/coins rõ. Nội dung user/model không tự dịch. Preview không cần preview_path column: dùng key convention theo asset_id hoặc ảnh mặc định, không dùng production model làm preview trước mua.
 
 ## 11. Ví dụ nghiệm thu và liên kết

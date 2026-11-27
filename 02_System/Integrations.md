@@ -28,8 +28,8 @@ This document specifies the integration architecture, operational requirements, 
 3. **Graceful Fallback:**
    When an external service experiences transient latency spikes or network timeouts, the platform must degrade gracefully without corrupting persisted session state or dropping conversation history.
 4. **No Speculative Service Integrations:**
-   RoleCue connects strictly to approved external service boundaries: LLM, STT, TTS, Payment Gateway, Email, and the embedded Avaturn iframe. There are **no external identity verification / eKYC providers, no AI video fraud/cheating analysis services, and no separate cloud storage providers** modeled as external architecture actors.
-   * **Internal Authentication Boundary:** Better Auth 1.7.7 runs in RoleCue's standalone internal authentication service; it is not a new external identity provider. It keeps one Better Auth-owned identity/credential/session authority, the existing database and cookie/security contracts, email verification, password recovery, and OAuth behavior. Go verifies sessions against the auth service and enforces business authorization independently. No secondary session authority, JWT exchange, Go refresh-token model, new identity database, or replacement framework exists (Decision 17). Details are in [[01_Domains/Auth/README|Auth Domain]].
+   RoleCue integrates with LLM, STT, TTS, PayOS, transactional email, the embedded Avaturn iframe and S3-compatible object storage. Recruitment recording serves as evidence for human review.
+   * **Internal Authentication Boundary:** Better Auth runs in RoleCue's standalone internal authentication service; it is not a new external identity provider. It keeps one Better Auth-owned identity/credential/session authority, the existing database and cookie/security contracts, email verification, password recovery, and OAuth behavior. Go verifies sessions against the auth service and enforces business authorization independently. No secondary session authority, JWT exchange, Go refresh-token model, new identity database, or replacement framework exists (Decision 17). Details are in [[01_Domains/Auth/README|Auth Domain]].
 
 ---
 
@@ -93,7 +93,7 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
   * **Structured JD Extraction:** Parses unstructured job description text into validated JSON technical competencies (title, seniority, categorized skills, technologies).
   * **Question-Bank Generation:** Autonomously builds the internal core-question bank (`core_questions`, conceptual Blueprint) from confirmed requirements and refinement notes.
   * **Adaptive Questioning Dialogue:** Analyzes candidate answers against the interview context to evaluate turns and generate bounded follow-up questions.
-  * **Multi-Dimensional Evaluation:** Evaluates full session transcripts against the session snapshot's evaluation configuration across technical competencies.
+  * **Multi-Dimensional Evaluation:** Grades each core question and its own follow-ups against rubric criteria. Go validates criterion results and calculates the session metrics and overall.
 * **Follow-Up Decision Seam (KAN-56, 2026-11-03):** follow-up decisions go through `FollowUpDecider`. The default adapter is one LLM call with a strict JSON schema that is validated, in English, with an injection-resistant prompt that treats the answer as untrusted data. Logs carry only the outcome, a classified failure reason and the duration, never the answer or the prompt. Measured at 1.0–4.4 s per decision; the Gemini free tier often returns 503/504, and the turn then simply skips the follow-up.
 * **Decision Provider: Clef (KAN-274, PR #166, merged 2026-11-23; Decision 14):**
   * Deciding whether to ask a follow-up and generating follow-up question wording are distinct responsibilities.
@@ -106,27 +106,22 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
   * If extraction fails or outputs an invalid schema, the system retries with adjusted parameters; surfaces an extraction failure if unresolvable.
   * Implemented (KAN-56): if a follow-up decision times out (`INTERVIEW_FOLLOW_UP_TIMEOUT`, default 5 s), fails or returns invalid output during a live turn, the system proceeds to the next core question to maintain conversational fluency.
 
-* **Per-Task Routing (KAN-273, merged 2026-11-03; Decision 21):**
-  * Each AI task can use its own provider with an ordered fallback: JD extraction, question bank, live follow-up, evaluation (`AI_<TASK>_PROVIDER/_MODEL/_TIMEOUT/_MAX_RETRIES/_FALLBACK`).
-  * Routing is **opt-in**: unset tasks keep the single `LLM_*` Gemini model.
-  * The recipe used for end-to-end runs:
-    * Groq `openai/gpt-oss-120b` for extraction, bank and evaluation;
-    * Groq `openai/gpt-oss-20b` for the 5 s follow-up;
-    * Gemini as the fallback.
-  * Groq uses the OpenAI-compatible API in JSON mode. A 429 falls through immediately to the next entry, and the existing validators decide acceptance.
-  * The bank is generated in batches of at most 10 to fit the Groq Free limits (30 requests/min, 8K tokens/min, 200K tokens/day per model).
-  * Bedrock is deferred; Jev was replaced by Clef (KAN-274). Details: `api/docs/ai-routing.md` in the code repository.
+* **Per-task routing (Decision 21, KAN-273 and KAN-386):**
+  * JD extraction, question banks (including Roadmap generation), live follow-ups and evaluation can each use an ordered provider chain. Unset routes use the default model configuration under `LLM_*`.
+  * The recommended chains from 2026-11-27 measurements are Groq → Cloudflare Workers AI → Gemini for extraction, banks and grading. For live follow-ups the recommended order is Groq → Gemini → Cloudflare within the live budget. The deploy configuration selects the actual chain.
+  * A provider/model that returns 429 goes into process-local cooldown. If generation runs out of capacity, the API can return `AI_SERVICE_BUSY` (503) and the Candidate can retry.
+  * The Bedrock adapter was verified with test doubles; live activation is pending AWS account access and a passing live check. OpenRouter has an adapter; its free routes still need evaluation and a data-policy review before use with real user text. [Configuration and measured results](https://github.com/cog-forge/rolecue/blob/31903339b2be06a64299b3e4e0ac8e74b893f70a/api/docs/ai-routing.md).
 * **Learning Roadmap generation (KAN-343/344/347, merged 2026-11-13; Decision 25):**
   * Topic generation (one call, 4–8 topics from confirmed requirements, seniority and the refinement note), the Roadmap bank (batches that owe each topic its quota) and the focused-practice top-up (one call before the charge) all use the **question bank route** (`AI_QUESTION_BANK_*`); there is no separate Roadmap AI task and no new provider.
   * Prompts follow the existing untrusted-data rules: free text is cleaned, capped and fenced, replies are decoded strictly, and the backend assigns ids and positions. No candidate answer or score is sent to the topic step. Scoring and progress are computed in Go, with no AI call after a session.
-  * A generation takes about 40–50 s; the server deadline of confirm, retry, regenerate and a focused start is 200 s. Each request spends one unit of the user's daily LLM budget (a top-up one more). Data sent is inventoried in `docs/compliance/llm-processors.md`.
+  * Generation latency depends on the configured route and bank size. The server deadline of confirm, retry, regenerate and a focused start is 200 s. Each request spends one unit of the user's daily LLM budget (a top-up one more). The processor inventory in `docs/compliance/llm-processors.md` is a draft and needs reconciliation with the configured STT provider and KAN-386 routes.
 
 ### 3.2. Speech-to-Text (STT) Provider
 * **Purpose:**
   Transcribes each complete recorded answer (one recording per turn, up to 3 minutes) into a clean text transcript during live interview simulations. Partial or streaming transcripts are not implemented.
-* **Providers (2026-11-03):**
-  * `main` ships only the deterministic development fake (`INTERVIEW_STT_PROVIDER=fake`, the default). Local Whisper is KAN-55 (Khang).
-  * **Azure AI Speech fast transcription** is an additional provider on the `dev/azure-stt` branch, used for full end-to-end voice runs and not merged into `main`.
+* **Providers on `main` (Azure merged 2026-11-13, PR #147):**
+  * The deterministic development transcriber remains the default (`INTERVIEW_STT_PROVIDER=fake`).
+  * **Azure AI Speech fast transcription** is selected with `INTERVIEW_STT_PROVIDER=azure` and requires the configured Azure Speech key and region.
     * API version 2024-11-15, `en-US`, accepts the browser's WebM/Opus directly: no ffmpeg and no Speech SDK.
     * It reuses the TTS key and region. It is synchronous with a 30 s timeout (`INTERVIEW_STT_TIMEOUT`) and no automatic retry; silence returns "no speech" and the Candidate answers again.
     * Logs never contain audio, transcript, key or provider response bodies.
@@ -141,7 +136,7 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
 * The bucket's CORS must allow PUT from the app origin.
 * Recordings use the normal `storage.Store`. Since KAN-272 (2026-11-03), System Handler jobs:
   * mark a completed recruitment recording `failed` when it is still `none` after 5 minutes or `uploading` past the 15-minute grant;
-  * purge it 90 days after the Application's final decision (decision time = `applications.updated_at` once terminal), setting `record_status = deleted` (Decision 18).
+  * purge it 90 days after the Application's final decision (terminal decision time = `applications.decided_at`), setting `record_status = deleted` (Decision 18).
 
 ### 3.3. Text-to-Speech (TTS) Provider
 * **Purpose:**
@@ -189,6 +184,6 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
 
 ## Marketplace Asset and Payment Reuse — Decision 26
 
-> [!note] Implemented and merged 2026-11-16 to 2026-11-18 (PRs #155 to #158, #160, #163); the paragraph below was written before implementation and still holds. Seller preview images (KAN-381) are not built yet.
+> [!note] Implemented and merged 2026-11-16 to 2026-11-18 (PRs #155 to #158, #160, #163); Seller preview images (KAN-381) are not built yet.
 
-The approved Marketplace reuses current VRM conversion/rendering/storage and internal coin wallets; it adds no new payment provider or asset-creation vendor. PayOS remains coin top-up only. Asset storage is resolved via avatar_assets, with separate owned inventory rows for buyers. Transactions keep their schema and human-readable description; no vendor API is called inside coin settlement. Rights to distribute any source asset must be established before live sales; product approval alone does not grant vendor rights. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the agreed scope]] (implementation pending).
+The approved Marketplace reuses current VRM conversion/rendering/storage and internal coin wallets; it adds no new payment provider or asset-creation vendor. PayOS remains coin top-up only. Asset storage is resolved via avatar_assets, with separate owned inventory rows for buyers. Transactions keep their schema and human-readable description; no vendor API is called inside coin settlement. Rights to distribute any source asset must be established before live sales; product approval alone does not grant vendor rights. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the agreed scope]].

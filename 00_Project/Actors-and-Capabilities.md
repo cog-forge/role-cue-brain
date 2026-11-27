@@ -137,7 +137,7 @@ classDiagram
 * **Canonical Capabilities:**
   * **Target JD for Practice Management:** Upload or paste target job descriptions (text or PDF) for personal practice.
   * **AI-Extracted JD Review & Confirmation:** Inspect and modify structured technical competencies extracted by AI; enter natural-language refinement notes (e.g., *"Exclude C# from the interview"*); confirm requirements before Blueprint generation.
-  * **Interview Configuration:** For a Target JD interview, choose an available system 3D interviewer or eligible personal 3D model from avatar inventory, an available Voice Profile, 3D environment, difficulty, and duration. For a Job Posting interview, the Job Posting's company-defined 3D interviewer model and Voice Profile apply and cannot be overridden.
+  * **Interview Configuration:** Save an eligible avatar from the Candidate’s own inventory, an active voice and a room for practice. Recruitment saves only the room, with avatar and voice fixed by the Posting (Decision 6).
   * **Interview Session Lifecycle & Coin Charging:** Create, test audio and interview readiness, join, reconnect to, and leave interview sessions. There is no pause: Leave ends and submits the session (Decision 20). Practice interviews are debited 5 coins from the Candidate's personal wallet upon session start; reconnect/resume of the same session incurs no second charge, and starting again while an unfinished practice session exists for the same Role Profile returns that session free.
   * **Spoken Interaction with 3D AI Interviewer:** Conduct real-time voice conversation with speech-synchronized 3D interviewer animation. Receives a random selection of core questions from the bank with bounded follow-ups.
   * **Practice History & Diagnostic Results:** Review practice performance reports, scores across core technical competencies, radar charts, turn critiques, actionable recommendations, and export results.
@@ -161,7 +161,7 @@ classDiagram
   * **View & Search Own Postings:** Inspect, filter, and search own Job Postings.
   * **View Application Detail (Consolidated Review):** Search and filter incoming applications; view Candidate application details and uploaded CV/resume immediately upon submission; render CV screening approval or rejection. Recruiter may approve at most `interview_slot` Candidates to proceed to recruitment interview. Approved Candidates receive an interview deadline of `interview_deadline = approval_time + 24 hours` (calculated from the instant of CV approval; `approval_time` is conceptual and only `interview_deadline` is persisted). The Candidate must complete the interview before this deadline.
   * **Approve / Reject Application (Hard-Gated Final Decision):** Render definitive final decision (`Approve` or `Reject` Application). This decision is HARD-GATED until `MAX(interview_deadline)` across all interview-eligible Applications for the Job Posting. After the gate, the Recruiter opens View Application Detail, reviews Candidate profile, CV, and authorized interview score, result, recordings, and transcripts, and renders the final decision. CV review and interview evidence review are consolidated inside View Application Detail; there are no separate top-level capabilities for reviewing CVs or results.
-  * **Fund Interview Slots & Open Intake:** After Admin moderation approval, fund `interview_slot` with personal wallet coins; successful funding opens Application Intake in the same step (no separate Open Intake action). Funding happens exactly once per Posting at 1 coin per slot (no top-ups). Approval alone does not open intake: approval sets `open`, and an `open` Posting with `interview_slot` unset is approved but not yet open (mapping settled 2026-10-29; implementation alignment in progress, the interim implementation still accepts applications before funding; Decisions 13/16).
+  * **Fund Interview Slots & Open Intake:** After moderation approval, the Recruiter funds `interview_slot` with wallet coins. Funding opens intake in the same operation, once per Posting at one coin per slot. The job board and Apply both require the funded Posting (Decisions 13 and 13b).
   * **Personal Avatar Inventory:** Start with **3 personal avatar storage slots**, read actual capacity from the authoritative API, generate avatars via embedded Avaturn free while a slot is available, and purchase additional capacity with wallet coins (1 coin per slot) when full. There is no separate generation fee.
 * **Boundary Invariant:**
   * **Job Posting IS the Company JD:** No separate "Corporate JD" or company tenant entity exists.
@@ -229,7 +229,7 @@ RoleCue's finalized capabilities are organized semantically into ten cohesive do
 ### 2.3. Interview Planning & Question-Bank Generation
 * **Actors:** Candidate, Recruiter, System
 * **Capabilities:**
-  * Candidate configures a Target JD interview with an available system or eligible personal 3D interviewer model, Voice Profile, 3D environment, difficulty level, and duration
+  * Candidate saves their avatar, voice and room for practice. A new start rechecks readiness before charging.
   * System generates a single internal core-question bank Blueprint per JD following confirmed requirements (strictly hidden from Candidate)
   * Recruiter generates the question bank once and views/edits its core questions for own Job Posting while `pending` or `rejected`, then explicitly submits it for review
   * Recruiter may customize posting-level metric weights totaling 100% separately from the question bank; otherwise use valid equal-split defaults (Decision 13a)
@@ -251,7 +251,7 @@ RoleCue's finalized capabilities are organized semantically into ten cohesive do
 * **Actors:** Candidate, Recruiter
 * **Capabilities:**
   * Candidate views personal practice interview history and session listings
-  * Candidate views practice performance report with overall score (0–100), competency breakdown, radar visualization, turn critiques, and actionable study roadmap
+  * Candidate views their practice report with the available overall and metric scores, criterion breakdowns and question feedback. Eligible practice results contribute to the private Learning Roadmap.
   * Candidate exports practice results
   * Candidate views recruitment status only (scores, grading evidence, transcripts and recordings remain hidden)
   * Recruiter reviews applicant evaluation result, competency breakdown, turn critiques, and recruitment audio/video recordings and transcripts
@@ -276,7 +276,7 @@ RoleCue's finalized capabilities are organized semantically into ten cohesive do
   * Close Job Posting Intake: Recruiter manually closes intake (halts new applications, automatically rejects remaining unscreened/not-approved applications, preserves interview eligibility for already-approved candidates). There is NO Reopen Intake flow.
   * Close Job Posting When Meet Configured Limitation: System Handler automatically closes intake when `interview_slot` Candidates have been approved for interview.
   * After Admin moderation approval, fund interview slots using personal wallet coins; debit, unified ledger entry, and `job_postings.interview_slot` update are atomic and idempotent
-  * Successful funding opens Application Intake; only then may Candidates discover and apply, subject to account-lock visibility rules (Decisions 13/13b; mapping settled 2026-10-29: intake open = `status = 'open' AND interview_slot IS NOT NULL`; implementation alignment in progress, interim implementation still accepts applications before funding)
+  * Successful funding opens Application Intake. Candidate discovery and applications require `status = 'open' AND interview_slot IS NOT NULL` and an unlocked Recruiter (Decisions 13/13b, PR #73).
   * Terminal Job Posting Close & Refund: System Handler automatically triggers terminal close and `Refund unused JP Candidate Slot` when all applications have reached terminal status (`APPROVED` or `REJECTED`). There is NO manual End Recruitment command.
 
 ### 2.8. Job Application & CV-First Workflow
@@ -322,20 +322,20 @@ RoleCue's finalized capabilities are organized semantically into ten cohesive do
    Candidates **never** view, edit, or confirm an Interview Blueprint. Blueprints are ONLY the persistent core-question banks generated after requirement confirmation (evaluation configuration is a separate concern). Recruiters **can** view and edit core questions in the question bank for their own Job Postings. There is no separate Blueprint table in the database; persistent storage uses `core_questions`.
 3. **No Multi-Tenancy Architecture:**
    Recruiters manage their Job Postings directly. There are no company tenants, company workspaces, tenant-specific schemas, or tenant isolation middleware.
-4. **Minimal Moderated Marketplace (Decision 26; Implementation Pending):**
+4. **Minimal Moderated Marketplace (Decision 26):**
    Candidates/Recruiters list and buy permitted avatar copies into their own inventory. Admin reviews listings without owning inventory/wallet. This supersedes the old exclusion, while cash-out/resale/NFT, structured purchase/entitlement tables and per-buyer revoke/refund remain outside MVP.
 5. **Coin Wallets & Unified Transactions:**
    Platform monetization is structured around coin packages and personal wallets for Candidates and Recruiters. Admin has no wallet. PayOS is the confirmed real-money payment provider. The platform uses a unified transaction model rather than separate payment orders and coin transactions. Unused funded interview slots are refunded as coins upon terminal Job Posting auto-close.
 6. **Recruitment Recording & Visibility Boundary:**
-   Audio/video recordings and transcripts captured during recruitment interviews are accessible exclusively to the owning Recruiter. Candidates view their evaluation score, but cannot view recruitment transcripts or recordings during recruitment. Admin does not possess recruitment recording access by inference. Practice interviews do not record video.
+   Audio/video recordings and transcripts captured during recruitment interviews are accessible exclusively to the owning Recruiter. Candidates see recruitment status only. Scores and raw evidence are restricted to the owning Recruiter. Admin does not possess recruitment recording access by inference. Practice interviews do not record video.
 7. **No Company Hiring Headcount Persistence or Enforcement:**
    `interview_slot` represents exclusively maximum recruitment interview capacity (the maximum number of Candidates approved to interview). RoleCue does NOT persist or enforce company hiring headcount or target hire counts.
 
-## Planned Learning Roadmap Extension — Decision 25
+## Learning Roadmap — Decision 25
 
-Agreed 2026-11-07; backend implemented and merged 2026-11-13, UI in progress, end-to-end acceptance pending KAN-357 (not released). Candidate views the private linear Roadmap belonging to their Role Profile, chooses general/focused practice, reviews topic evidence/history and may regenerate only before the first practice session. There is no direct topic/score/threshold editor. System Handler creates the Roadmap row with the profile, generates content after requirement confirmation, updates progress from valid practice results and reconciles missed updates. Recruiter/Admin gain no access to Candidate Roadmaps. Existing formal UC IDs/count remain unchanged pending documentation reconciliation. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|the detailed spec]].
+Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evidence and still needs a manual browser end-to-end run. Candidate views the private linear Roadmap belonging to their Role Profile, chooses general/focused practice, reviews topic evidence/history and may regenerate only before the first practice session. There is no direct topic/score/threshold editor. System Handler creates the Roadmap row with the profile, generates content after requirement confirmation, updates progress from valid practice results and reconciles missed updates. Recruiter/Admin gain no access to Candidate Roadmaps. Existing formal UC IDs/count remain unchanged pending documentation reconciliation. See [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|the detailed spec]].
 
-## Agreed Minimal Marketplace Extension — Decision 26 (Implementation Pending)
+## Minimal Avatar Marketplace — Decision 26
 
 Candidate/Recruiter gains seven conceptual capabilities: browse/search active Marketplace, view listing detail, My Listings, create/submit listing, edit/resubmit draft or rejected listing, delist own listing, purchase using coins. Admin gains queue, review approve/reject, and suspend listing. Existing inventory, avatar setup and transaction history are extended rather than duplicated. No Admin wallet/inventory/mesh-authoring capability is added.
 

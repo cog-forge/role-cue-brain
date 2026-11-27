@@ -43,8 +43,8 @@ This repository is intentionally maintained as a **durable domain knowledge base
 * **Internal Interview Blueprint Generation:** Autonomous generation of a single core-question bank (`core_questions`, conceptual Blueprint) per JD following human confirmation of extracted requirements; hidden from Candidates, but editable by Recruiters for their own Job Postings.
 * **Real-Time 3D Virtual Interviewer:** Interactive WebGL avatar with real-time speech-to-text (STT), text-to-speech (TTS), and synchronized blend-shape viseme lip-sync.
 * **Adaptive Technical Questioning:** Simulation conducts a random selection of core questions from the bank with bounded follow-ups; question-loop decisions and follow-up generation remain decoupled without premature vendor or single-model lock-in.
-* **Post-Interview Evaluation:** Automated multi-dimensional scoring across core technical competencies with actionable gap analysis; recruiter-configurable weights for job postings.
-* **Lightweight Job Posting & CV-First Application:** A Recruiter company-JD board requiring Admin moderation approval → successful wallet-coin funding (which opens intake) before discovery and unlimited CV submissions. Persistence mapping settled 2026-10-29 without schema change: intake open = `status = 'open' AND interview_slot IS NOT NULL`; implementation alignment in progress, with the interim implementation still accepting applications before funding (Decisions 13/16). Uses locked company interview presentation, 24-hour interview deadlines, hard-gated final reviews at `MAX(interview_deadline)` consolidated in View Application Detail, and terminal auto-close with unused slot refunds.
+* **Post-Interview Evaluation:** Barem grades core questions and their follow-ups against rubric criteria. Go computes metric and overall scores, using posting weights in recruitment. Candidates see detailed reports for their own practice and status only for recruitment.
+* **Lightweight Job Posting & CV-First Application:** A Recruiter company-JD board requiring Admin moderation approval → successful wallet-coin funding (which opens intake) before discovery and unlimited CV submissions. Persistence mapping settled 2026-10-29 without schema change: intake open = `status = 'open' AND interview_slot IS NOT NULL`; enforced for the job board, detail and application submission since PR #73 (Decisions 13/16). Uses locked company interview presentation, 24-hour interview deadlines, hard-gated final reviews at `MAX(interview_deadline)` consolidated in View Application Detail, and terminal auto-close with unused slot refunds.
 * **Personal 3D Avatar Inventory:** An embedded free Avaturn iframe experience whose final GLB is converted by RoleCue to a persisted VRM avatar. Every Candidate and Recruiter starts with **3 personal avatar storage slots** (Decision 7, ratified 2026-10-20); Admin has no inventory. Creating an avatar is free while a storage slot is available; there is no separate generation fee. When full, users delete an avatar or buy more capacity at 1 coin per slot; the frontend reads actual capacity from the authoritative API.
 * **Coin Wallets, PayOS & Unified Transactions:** Coin wallets for Candidates and Recruiters. Real-money coin packages purchased via PayOS; unified `transactions` ledger records checkout orders and internal coin movements (practice starts, slot funding, avatar storage slot purchases, and terminal auto-close unused slot refunds).
 
@@ -68,13 +68,13 @@ role-cue-brain/
 │   ├── Job-Posting-Application/README.md # Recruiter job postings, intake management, CV screening, and candidate applications
 │   ├── Interview/README.md     # Real-time simulation, configuration, and question-bank blueprint engine
 │   ├── Avatar-Voice/README.md  # 3D avatar rendering, Candidate/Recruiter avatar inventory, and TTS voices
-│   ├── Avatar-Marketplace/    # Approved minimal coin-only Marketplace (implementation pending)
+│   ├── Avatar-Marketplace/    # Moderated coin-only Marketplace (API and UI merged; acceptance open)
 │   │   ├── README.md
 │   │   └── Avatar-Marketplace-Spec.md
 │   ├── Evaluation/
 │   │   ├── README.md          # Metrics, rubrics, posting weights, result disclosure
 │   │   └── Scoring-Rubrics-Spec.md # Agreed rubric design and worked scoring example
-│   ├── Learning-Roadmap/       # Per-profile Roadmap, topic evidence and progress (backend implemented; UI in progress; acceptance pending)
+│   ├── Learning-Roadmap/       # Per-profile Roadmap and topic evidence (API and UI merged; browser acceptance open)
 │   │   ├── README.md
 │   │   └── Learning-Roadmaps-Spec.md
 │   ├── Payment/README.md       # Coin packages, wallets, transactions, and interview/avatar slot funding
@@ -95,10 +95,10 @@ role-cue-brain/
 
 ---
 
-> [!note] Learning Roadmap agreed 2026-11-07 — backend implemented 2026-11-13, UI in progress, acceptance pending KAN-357
+> [!note] Learning Roadmap on main — API and UI merged; browser acceptance pending KAN-357
 > Read [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap spec]] for the three-table design, linear topics, focused practice, five-question window, threshold 80 and reversible learning status. One Roadmap belongs to one Role Profile; only practice results contribute.
 
-> [!note] Avatar Marketplace agreed 2026-11-07 — implementation pending
+> [!note] Avatar Marketplace on main — API and UI merged; acceptance pending KAN-375
 > [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Approved spec]] supersedes the old exclusion (Decision 10→26): two new tables, owned copies sharing assets, coin-only purchase with existing transaction description. No purchase table/new transaction columns, free restore, per-listing sales analytics or cash-out.
 
 ## 4. Reading Guide

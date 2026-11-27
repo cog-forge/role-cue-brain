@@ -1,7 +1,7 @@
 ---
 title: Roadmap học tập theo Role Profile — đặc tả
 date: 2026-11-07
-status: backend-implemented-ui-in-progress-acceptance-pending
+status: implemented-browser-acceptance-pending
 tags:
   - domain
   - roadmap
@@ -13,11 +13,11 @@ aliases:
 
 # Roadmap học tập theo Role Profile
 
-> [!important] Trạng thái và phạm vi (cập nhật 2026-11-14)
-> Product owner đã chốt thiết kế và business rule ngày 2026-11-07. **Backend đã triển khai và merge vào application main (2026-11-13; migration 000035, KAN-342..352 và KAN-356). UI đang làm (KAN-353..355). Nghiệm thu end-to-end (KAN-357) chưa xong, nên tính năng chưa được coi là released.** Các mục 1–4, 6–8 là business rule và không đổi. Mục 5, 9.2 vốn là thiết kế kỹ thuật nay đã được hiện thực; chi tiết đã làm, các quyết định ngày 13/11 và truy vết spec → task → test nằm ở **mục 13 (Implementation notes)**. Không tự thêm bảng snapshot/version hoặc thay đổi business rule đã duyệt.
+> [!important] Trạng thái và phạm vi (cập nhật 2026-11-27)
+> Thiết kế được chốt ngày 2026-11-07. Backend (migration 000035, PR #152) và UI (PR #159) đã merge vào `main`. Các thay đổi đã triển khai và liên kết spec → test nằm ở mục 13.
 
 > [!warning] Acceptance: pending KAN-357
-> Chưa có bằng chứng nghiệm thu E2E. Khi KAN-357 xong và có bằng chứng release, cập nhật dòng này (không tự suy ra từ trạng thái code).
+> Đã có kết quả nghiệm thu ở tầng API ngày 2026-11-16. KAN-357 còn cần chạy end-to-end thủ công trên UI và ghi nhận kết quả trước khi xác nhận bản phát hành.
 
 ## 1. Mục tiêu và ví dụ xuyên suốt
 
@@ -344,7 +344,7 @@ Các command kiểm chứng khi implementation: từ `api`, chạy `go test ./in
 
 ## 12. Quyết định và tài liệu liên quan
 
-- [[03_Decisions/Product-Decisions#25. Per-Role-Profile Learning Roadmap (Agreed 2026-11-07; Implementation Pending)|Decision 25]] (heading giữ nguyên để link không gãy; trạng thái hiện hành nằm ở callout dưới heading)
+- [[03_Decisions/Product-Decisions#25. Per-Role-Profile Learning Roadmap|Decision 25]].
 - [[01_Domains/Evaluation/Scoring-Rubrics-Spec|Barem điểm và metric]]
 - [[01_Domains/Job-Description/README|JD review/confirmation]]
 - [[01_Domains/Interview/README|Practice session và charging]]
@@ -437,8 +437,8 @@ Chi tiết ở `docs/privacy-controls.md` (repo ứng dụng). Tóm tắt: ba b�
 ### 13.9. Khác biệt giữa spec và hiện thực (code là nguồn sự thật)
 
 - Rule 7/8 ghi "bank mặc định 50". Giá trị mặc định hiện hành của `question_bank.size` là **20** (hạ ngày 2026-11-11, xem Barem 3.1) và bank Roadmap là `max(size, 5 × topic)`. Rule 8 (mỗi topic ≥5 câu) vẫn đúng và được kiểm tra/top-up ở mục 13.4.
-- Mục 9.1: UI Roadmap chưa có trên main ở thời điểm ghi (KAN-353..355 đang làm). Timeout frontend của `confirmRoleProfile`/`analyze` hiện còn 150 000 ms, trong khi server cần tới 200 giây; phải nâng lên ≥200 000 ms khi làm UI.
-- `frontend/src/features/interview-setup/api/start-session.ts`: `confirmedStartCodes` chưa có `ROADMAP_NOT_READY`, `INTERVIEW_START_INTENT_CONFLICT`, `QUESTION_BANK_COVERAGE_INSUFFICIENT` — việc của lane UI/setup.
+- UI Roadmap đã merge ở PR #159. `confirmRoleProfile` và `analyzeRoleProfile` hiện dùng timeout 210 giây, bao phủ deadline 200 giây phía server.
+- `confirmedStartCodes` đã nhận `ROADMAP_NOT_READY`, `INTERVIEW_START_INTENT_CONFLICT` và `QUESTION_BANK_COVERAGE_INSUFFICIENT`.
 - `LLM_BUDGET_EXCEEDED` trả 429 (một ghi chú bàn giao ghi nhầm 409); `INSUFFICIENT_BALANCE` trả 422.
 
 ### 13.10. Truy vết: spec → task → test
