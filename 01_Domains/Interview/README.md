@@ -51,6 +51,7 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
   * A recording moves through `record_status` (`none`, `uploading`, `processing`, `ready`, `failed`) and is served to the owning Recruiter only when `ready`. The transcript is available to the owning Recruiter once the recruitment interview is completed.
   * Candidates view recruitment status only; scores, grading evidence, transcripts and recordings remain hidden.
   * Practice interviews do not record video; they use microphone/STT for spoken dialogue.
+  * **Preflight Microphone and Speech Check (2026-11-30):** Start stays off until the microphone has been checked once on the preflight page (a stream seen there); a denied or revoked permission withdraws it. The Candidate can also record about four seconds and see what the interview's own speech-to-text heard: `POST /interviews/speech-check` (Candidate only, `audio/webm`, `audio/ogg`, `audio/mp4` or `audio/wav`, at most 512 KiB). It uses the live `Transcriber`, stores and logs nothing, needs no session and costs no coins. It answers `ok` (with the words), `no_speech` or `unavailable`; the last two are a retryable diagnostic and never block a ready microphone from starting.
   * **Recording Rules (Settled 2026-11-03, KAN-87; Decision 18):**
     * The camera is required to start a recruitment interview.
     * The recording is one continuous camera and microphone take (VP8/Opus, about 4 MB per minute; Safari uses MP4). It is buffered in the browser across a reload and joined into one file, so until the upload completes it exists only in the browser that recorded it.
@@ -63,6 +64,7 @@ Orchestrate a lifelike, conversational technical interview simulation. Executes 
 * **Conversational Turns (`conversation_turns`):**
   Sequentially indexed dialogue units capturing interviewer question text, candidate answer transcript, and per-turn feedback (`(interview_id, position, question, answer, feedback)`).
   * `position` is the conversation order. `kind` is `core` or `follow_up`. `question_number` is the core question a turn belongs to; it is derived from turn order and not stored, assuming a follow-up always directly follows its core question.
+  * The opening greeting is a live-only turn (WebSocket `kind: greeting`, `position` 0, `question_number` 0). It is never stored in `conversation_turns`, never scored and never counted in `question_count` or `answered_count`.
   * A follow-up turn is stored only once it has an answer. Progress is counted in core questions ("Question N of x · Follow-up").
 * **Adaptive Question Loop:**
   At start, the runtime freezes $x$ core questions from the bank (metric coverage first, then random fill; rule 8) and may ask bounded follow-ups based on the candidate's answers and interview context.
@@ -107,7 +109,9 @@ stateDiagram-v2
     }
 
     READY --> CORE_QUESTION_SELECTION: Session starts / x core questions frozen (coverage first, then random)
-    CORE_QUESTION_SELECTION --> INTERVIEWER_SPEAKING: Deliver question (Core or Bounded Follow-up)
+    CORE_QUESTION_SELECTION --> GREETING: No stored answer yet / interviewer greets (live only, never stored or scored)
+    GREETING --> INTERVIEWER_SPEAKING: Candidate sends ready / first core question
+    CORE_QUESTION_SELECTION --> INTERVIEWER_SPEAKING: Deliver question (Core or Bounded Follow-up; a session with a stored answer skips the greeting)
     INTERVIEWER_SPEAKING --> LISTENING: TTS audio & viseme articulation finish / Mic active
     LISTENING --> PROCESSING_ANSWER: Candidate ends the answer (or 3-minute limit) / whole answer sent to STT
 
@@ -121,6 +125,8 @@ stateDiagram-v2
 
 ### Turn Orchestration Loop:
 The live runtime (KAN-52) implements this loop over a WebSocket; the authoritative message contract is `docs/interview-ws-protocol.md` in the code repository. The server drives the states, the socket never charges or creates a session, each answer is one recording of at most 3 minutes (or a typed fallback), and speech-to-text sits behind a `Transcriber` boundary that transcribes one complete answer per turn, with no partial or streaming transcript. The development fake is the default (`INTERVIEW_STT_PROVIDER=fake`); Azure AI Speech fast transcription is on `main` since PR #147 (`INTERVIEW_STT_PROVIDER=azure`). The browser's voice-activity meter is UX only and never ends a turn: the Candidate ends the answer and the recorder stops at 3:00.
+
+**Opening Greeting (2026-12-01, PR #197):** a session with no stored answer opens with the interviewer's greeting instead of a question, so the Candidate is not asked something the moment the room opens. It is an `interviewer.turn` with `kind: greeting`, `position` 0 and `question_number` 0, spoken and cued like any turn (`friendly` plus `greet`). The text is a fixed English template: the avatar's name (the part before the middle dot), the Role Profile or Job Posting title, the company for recruitment and the number of core questions; missing parts are left out. It takes no answer (an answer to position 0 is `INVALID_STATE`). The first core question follows only after the client sends `ready`, which is also accepted while the greeting still plays to skip it. The server remembers `ready` for the session's stream (30 minutes after the last socket): a reconnect before `ready` greets again, after `ready` it goes straight to the question, and a session with a stored answer skips the greeting. The greeting is always on; there is no setting for it. The first core question is delivered, and its `asked_at` set, together with the greeting, so the abandonment clock keeps running while the Candidate has not said they are ready. Contract: `docs/interview-ws-protocol.md` §4.3.
 1. **Core Question Sampling:** At session start, the runtime freezes $x$ core questions from the Blueprint's question bank, covering the active metrics first and filling the rest randomly (rule 8).
 2. **Question Delivery:** TTS synthesizes the interviewer's speech with synchronized facial blend-shape visemes.
 3. **Candidate Answer:** The Candidate answers by voice. The browser sends recorded answer chunks over the WebSocket. The API passes the complete answer to the configured transcriber.
