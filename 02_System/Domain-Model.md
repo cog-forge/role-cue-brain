@@ -423,3 +423,13 @@ erDiagram
 
 - interview_behavior_guidelines: append-only versions (version, tone, question_length, follow_up_max nullable, follow_up_focus, avoid_topics array, updated_by, created_at). The highest version is current; no row means defaults. `updated_by` is a plain column so the audit row outlives the account.
 - interviews.behavior_guideline_id: nullable reference set when a session starts; NULL means the defaults the session ran under. Completed interviews are never rewritten.
+
+## 8. Tables Added After the Roadmap and Guideline Work (migrations 000040 to 000044, 2026-12-06 to 2026-12-07)
+
+The schema now has 41 application tables and 58 foreign keys (migration 000044). Six enum types are unchanged.
+
+- application_ai_advice (000040): one row per Application (PK = `application_id`, CASCADE): `verdict` (`hire`/`no_hire`), `confidence`, `summary`, `strengths[]`, `concerns[]`, `explanation_source` (`model`/`scores`), `decision_model`, `created_at`. Advice only.
+- business_settings (000041): append-only versions holding the 11 Admin-editable values and `updated_by` (no FK). `job_postings.interview_slot_price` (nullable) stores the price paid at funding so refunds use it.
+- applications.interview_reminder_sent_at (000042): when the deadline reminder mail was sent; NULL = not reminded.
+- interviews.end_reason (000043): the check now also allows `timed_out`. `job_postings.interview_duration` is the interview time limit (1–120 minutes).
+- application_video_analyses (000044): one row per Application (PK = `application_id`, CASCADE; `interview_id` CASCADE): `status` (`queued`, `running`, `succeeded`, `failed`), `requested_by`, `attempts` 1–3, `operation_url`, `summary`, `events` jsonb, `usage` jsonb, `failure_reason`, timestamps. `recruiter_access_audit.action` also allows `video_analysis_view`.

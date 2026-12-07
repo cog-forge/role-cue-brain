@@ -119,3 +119,9 @@ Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evi
 ## Avatar Marketplace Boundary — Decision 26
 
 Backend and UI are on `main` (PRs #155–158, #160 and #163). Formal end-to-end acceptance is tracked in KAN-375. Existing Candidate/Recruiter actors become sellers/buyers; Admin reviews user listings without acquiring inventory/wallet capabilities. No new external payment actor: PayOS remains coin top-up only, Marketplace settles coins internally. Asset redistribution permission remains a source-specific prerequisite. Seven user/three Admin capabilities require formal UC reconciliation, without silently renumbering existing IDs/count. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|approved spec]].
+
+## Boundary Additions 2026-12-03 to 2026-12-07
+
+* **Azure AI Foundry (Decision 35):** an LLM provider of the routed chains; production sends JD extraction, question banks and evaluation there first.
+* **Azure Content Understanding (Decision 32):** an external service the API calls on a Recruiter's request to analyze a recruitment recording. The API gives it a one-hour read link of the stored recording and polls the result; the Candidate never sees it.
+* **Resend (Decision 34):** 27 transactional templates now cover account, moderation, application, interview, posting, deposit and Marketplace events.

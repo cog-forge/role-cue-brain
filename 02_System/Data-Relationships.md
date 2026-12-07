@@ -170,3 +170,14 @@ A setup is not an interview: `interviews` is unchanged and saving a setup moves 
 |---|---|---|---|
 | Admin (User) | InterviewBehaviorGuideline | One Admin saves many versions | `updated_by` is a plain column, no FK: the audit row outlives the account |
 | InterviewBehaviorGuideline | Interview | One version can be the snapshot of many interviews | `interviews.behavior_guideline_id` is set at session start; NULL means defaults; versions are append-only so a referenced row is never changed |
+
+## 8. Advice, Settings and Video Analysis Relationships (migrations 000040, 000041, 000044)
+
+| From | To | Cardinality | Integrity |
+|---|---|---|---|
+| Application | ApplicationAiAdvice | `1 : 0..1` | `application_ai_advice.application_id` is the PK, `ON DELETE CASCADE`; written once, never changes the Application |
+| Application | ApplicationVideoAnalysis | `1 : 0..1` | PK `application_id`, `ON DELETE CASCADE`; `interview_id` also `CASCADE`; the row is deleted in the statement that clears a purged recording |
+| Admin (User) | BusinessSettings | One Admin saves many versions | `updated_by` is a plain column, no FK; append-only, highest version is current, none saved means defaults |
+| JobPosting | refund price | `job_postings.interview_slot_price` | Price paid when the slots were funded; the terminal-close refund credits it, never the current price |
+
+`recruiter_access_audit` records `video_analysis_view` next to `recording_view` and `transcript_view`. `applications.interview_reminder_sent_at` (000042) is a plain nullable column.

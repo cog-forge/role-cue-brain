@@ -75,7 +75,7 @@ Bridge the gap between technical interview preparation and career discovery. Rec
     (`approval_time` is conceptual/event-time only; only `applications.interview_deadline` is persisted). A Candidate must complete the recruitment interview before this deadline; merely starting the interview before the deadline is insufficient. If the candidate fails to complete the interview before this deadline, the Application automatically transitions to terminal `rejected`.
 * **Two Distinct Decisions Consolidated in View Application Detail:**
   1. **CV Screening Decision:** The Recruiter's initial evaluation of the uploaded CV/resume within View Application Detail. Recruiter may approve at most `interview_slot` Candidates to proceed to interview (`status` moves from `pending` to `interview_eligible`). Approving grants interview eligibility and starts the 24-hour deadline; it does not consume a funded slot yet.
-  2. **Hard-Gated Final Decision:** The definitive, terminal verdict rendered by the Recruiter (`approved` or `rejected`) inside View Application Detail. This decision is **HARD-GATED until MAX(interview_deadline)** across all interview-eligible Applications for the posting. After the gate, the Recruiter reviews candidate profile, CV, and authorized Interview Result and recordings/transcripts to render the decision.
+  2. **Hard-Gated Final Decision:** The definitive, terminal verdict rendered by the Recruiter (`approved` or `rejected`) inside View Application Detail. This decision is **HARD-GATED until MAX(interview_deadline)** across all interview-eligible Applications for the posting, **or earlier once the posting is `intake_closed`/`closed` and no Application is still `interview_eligible`** (Decision 29, 2026-12-06). After the gate, the Recruiter reviews candidate profile, CV, and authorized Interview Result and recordings/transcripts to render the decision.
   * **Consolidated Review Invariant:** Recruiter viewing of CV, results, evaluations, and recordings is consolidated inside **View Application Detail**. Do not maintain separate current top-level review use cases.
 * **Terminal Job Posting Close:**
   Once intake is closed, a Job Posting automatically transitions to terminal `closed` when **EVERY Application in scope reaches a terminal result** (`approved` or `rejected`); a Posting with no Applications qualifies. Unused interview capacity is refunded to the Recruiter's wallet as internal coins upon terminal close (`Refund unused JP Candidate Slot`). There is no manual End Recruitment command.
@@ -320,3 +320,15 @@ sequenceDiagram
 ## 7. External Integrations
 
 * **Email Provider:** Dispatches email notifications to Recruiters when new applications arrive, and notifies Candidates of CV screening outcomes and final application decisions.
+
+---
+
+## Recruiter Evidence, AI Advice and Posting Input (2026-12-02 to 2026-12-07)
+
+* **Interview Results workspace (PR #221):** `/recruiter/interview-results` lists recruitment results by posting or status; opening one shows the recording inline and the transcript at once, plus the evaluation, the on-demand AI advice and the final decision. CV review links straight to the Candidate's result. Ownership checks and the recruiter access audit are unchanged.
+* **Decide with AI (Decision 29, PR #218):** on an interviewed Application the Recruiter may press "Decide with AI" for a stored `hire`/`no_hire` advice with confidence, summary, strengths and concerns (`application_ai_advice`, one row per Application, advice only, never automatic).
+* **AI video analysis (Decision 32, PR #231):** on a ready recording the Recruiter may press "Analyze recording"; a queued/running/succeeded/failed row (`application_video_analyses`) shows a summary and timed events beside the video. Observations only, Recruiter only, audited as `video_analysis_view`, deleted with the recording.
+* **Interview time limit (Decision 31, PR #230):** the posting's `interview_duration` (1–120 minutes, "Interview time limit") ends a recruitment interview as `timed_out` once the time since the first question is used up.
+* **Posting input check (Decision 33, PR #229):** requirement names and refinement notes are checked when a posting is saved (hard refusal of unusable input; Clef warning for implausible names).
+* **Posting form and lists (PR #228):** employment-type options (Full-time, Part-time, Contract, Internship, Freelance; saved values preserved), clearer salary errors, estimated interview length capped at 120 minutes, interview-ready applications sorted first, pending-CV and Job Board badges, return to My Job Postings after submitting for review.
+* **Email (Decision 34):** closing a posting, a finished interview and the interview deadline reminder each send a transactional mail; `applications.interview_reminder_sent_at` makes the reminder once-only.

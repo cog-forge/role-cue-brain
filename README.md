@@ -85,7 +85,7 @@ role-cue-brain/
 │   ├── Integrations.md         # LLM, STT, TTS, Payment Gateway, and Email integration
 │   └── Data-Relationships.md   # Cardinalities, ownership, and cascading rules
 └── 03_Decisions/               # Long-lived product and architectural decisions
-    └── Product-Decisions.md    # Ratified foundational decisions and unresolved rules
+    └── Product-Decisions.md    # Ratified foundational decisions 1–36 and unresolved rules
 ```
 
 ---
@@ -108,3 +108,8 @@ role-cue-brain/
 * **Designing or understanding a feature?** Explore the relevant domain in [[01_Domains/Auth/README|01_Domains]].
 * **Examining system boundaries & integrations?** See [[02_System/Context|Context Diagram]] and [[02_System/Integrations|External Integrations]].
 * **Understanding foundational architectural constraints?** Read [[03_Decisions/Product-Decisions|Product Decisions]].
+
+---
+
+> [!note] Final feature set reconciled 2026-12-07 (application main c0b374fb, PRs #200 to #231; migrations up to 000044)
+> Decisions 28 to 36 record what changed after the 2026-12-01 reconciliation: Admin business settings, the early-open final decision with on-demand AI hiring advice, the interviewer's spoken reaction, the recruitment interview time limit, AI video analysis of recordings (Azure Content Understanding), the posting input check, 27 state-change emails, Azure Foundry routing in production, and smaller refinements. Product behaviour is frozen from here: only documentation and minor fixes remain before the defense. The test registers (272 cases, 259 passed, 13 manual cases pending) live in Google Drive, not in this brain.

@@ -84,3 +84,12 @@ No completed results are recalculated because configurations change. Disposable 
 ## Roadmap Topic Evidence — Decision 25
 
 The agreed [[01_Domains/Learning-Roadmap/Learning-Roadmaps-Spec|Roadmap extension]] consumes normalized practice question scores from the Barem result, retaining the latest result per core question then the five most recent distinct questions for each topic. Topic mean>=80 with five questions is achieved; this does not replace the weighted metric overall or reveal recruitment scores. Roadmap integration activated Barem per-core persistence for practice. Explicit delivered skips receive 0 for the Roadmap's topic score only (the report and overall leave unanswered questions out); unasked, ungraded or technically failed evidence and injection-flagged evaluations are excluded. A saved interview result remains valid if Roadmap linking must retry after failure.
+
+---
+
+## Updates 2026-12-02 to 2026-12-07
+
+* **Admin never sees a recruitment overall score** (PR #202): the Admin interview list and detail return a null score for recruitment sessions.
+* **AI hiring advice (Decision 29)** is advice stored beside the evaluation; it never alters scores or the Application status.
+* **Timed-out interviews (Decision 31):** only the questions answered before the deadline are graded.
+* **Flagged practice reports (PR #224)** show a warning and the reason they do not count toward Roadmap progress; the session score still shows when available.

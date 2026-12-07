@@ -110,6 +110,8 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
   * JD extraction, question banks (including Roadmap generation), live follow-ups and evaluation can each use an ordered provider chain. Unset routes use the default model configuration under `LLM_*`.
   * The recommended chains from 2026-11-27 measurements are Groq → Cloudflare Workers AI → Gemini for extraction, banks and grading. For live follow-ups the recommended order is Groq → Gemini → Cloudflare within the live budget. The deploy configuration selects the actual chain.
   * A provider/model that returns 429 goes into process-local cooldown. If generation runs out of capacity, the API can return `AI_SERVICE_BUSY` (503) and the Candidate can retry.
+  * **Azure Foundry (Decision 35, PRs #207/#208, 2026-12-03):** the `azure_foundry` provider is live on AWS production: `gpt-5.4-mini` first for JD extraction and question banks (including Roadmap topics), `gpt-5.4` first for evaluation, each falling back to Groq, Cloudflare and Gemini; the live follow-up stays on Clef and the Groq chain. No AI response cache is used (decided 2026-12-07).
+  * **On-demand hiring advice (Decision 29):** the Clef decision model gives the `hire`/`no_hire` verdict and the evaluation route writes the reasons; stored once per Application. **Posting input check (Decision 33):** Clef flags implausible requirement names as a warning only, fail-open.
   * The Bedrock adapter was verified with test doubles; live activation is pending AWS account access and a passing live check. OpenRouter has an adapter; its free routes still need evaluation and a data-policy review before use with real user text. [Configuration and measured results](https://github.com/cog-forge/rolecue/blob/31903339b2be06a64299b3e4e0ac8e74b893f70a/api/docs/ai-routing.md).
 * **Learning Roadmap generation (KAN-343/344/347, merged 2026-11-13; Decision 25):**
   * Topic generation (one call, 4–8 topics from confirmed requirements, seniority and the refinement note), the Roadmap bank (batches that owe each topic its quota) and the focused-practice top-up (one call before the charge) all use the **question bank route** (`AI_QUESTION_BANK_*`); there is no separate Roadmap AI task and no new provider.
@@ -178,6 +180,7 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
   * Account lock and unlock notifications (notifying users when an Administrator locks or unlocks their account, including lock reason).
   * Application submission confirmations, CV screening outcome notices, and final application decisions (Approved/Rejected).
   * Security alerts and account notifications.
+  * **State-change mails (Decision 34, 2026-12-06):** 27 templates in all: interview finished, interview deadline reminder, posting closed, posting submitted to Admins, deposit succeeded/failed/cancelled, listing approved/rejected/suspended/delisted and purchase receipt/sold join the earlier auth, moderation and application mails. One env template id per event; blank means off.
 * **Operational Invariants:**
   * Asynchronous queue-based dispatch; failures in email delivery must never block core transactional API flows.
   * **Decoupling Invariant for Account Locks:** The database status transition (`is_locked`, `lock_reason`) executes immediately and independently of email transmission. A failure in the external email service must never roll back or block an administrative lock or unlock action.
@@ -187,3 +190,9 @@ The RoleCue browser embeds the free Avaturn iframe directly. Avaturn owns captur
 > [!note] Implemented and merged 2026-11-16 to 2026-11-18 (PRs #155 to #158, #160, #163); Seller preview images (KAN-381) are not built yet.
 
 The approved Marketplace reuses current VRM conversion/rendering/storage and internal coin wallets; it adds no new payment provider or asset-creation vendor. PayOS remains coin top-up only. Asset storage is resolved via avatar_assets, with separate owned inventory rows for buyers. Transactions keep their schema and human-readable description; no vendor API is called inside coin settlement. Rights to distribute any source asset must be established before live sales; product approval alone does not grant vendor rights. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|the agreed scope]].
+
+### 3.7. Video Analysis Provider: Azure Content Understanding (Decision 32, 2026-12-07)
+* **Purpose:** on a Recruiter's request, analyze the recruitment recording and return a summary and timed observation events. The analyzer is `rolecue_video_analysis_v1` (`prebuilt-video` base, face blurring on, API version 2025-11-01) on the same Azure resource as Foundry.
+* **Contract:** the API sends a one-hour presigned GET of the stored WebM/MP4 to `:analyze`, then polls the operation (job `videoanalysis.process`, every 10 s). Provider error text is never stored; the key is only sent to the configured endpoint.
+* **Switches:** `AZURE_CU_ENDPOINT` + `AZURE_CU_API_KEY` (feature off when empty), `AZURE_CU_ANALYZER_ID`, `AZURE_CU_API_VERSION`, `VIDEO_ANALYSIS_TIMEOUT`.
+* **Measured:** a 3 minute recording took about 96 s to analyze; a 30 minute recording is extrapolated at about 13 minutes and was not tested.

@@ -48,7 +48,7 @@ Provide a transparent, reliable coin-based monetization infrastructure. Candidat
 * **Platform Revenue:**
   Revenue is the sum of the `VND` amounts of **successful** PayOS top-ups. Internal coin movements (practice fees, interview slot funding, avatar storage slot purchases, refunds) are not revenue. Date-range reporting filters `created_at` over a `[date_from, date_to)` window; Admin billing screens and the CSV export use Vietnam time (UTC+07:00) (Decision 15).
 * **Fixed Prices (Decision 15, settled 2026-10-27):**
-  Interview slot **1 coin** per slot; avatar storage slot **1 coin** per slot; practice session **5 coins**. These are fixed system constants for now. There is no separate avatar generation fee (Decision 7, settled 2026-10-27); coin package prices remain unresolved.
+  Interview slot **1 coin** per slot; avatar storage slot **1 coin** per slot; practice session **5 coins**. These were fixed constants when settled; since 2026-12-06 an Admin may change them within bounds (Decision 28, `business_settings`). The refund of an unused interview slot credits `job_postings.interview_slot_price`, the price paid at funding, so a price change never mints or burns coins. There is no separate avatar generation fee (Decision 7, settled 2026-10-27); coin package prices remain unresolved.
 * **Interview Capacity Funding (`interview_slot`):**
   After Admin moderation approval, Recruiter uses personal wallet coins to fund `interview_slot` capacity; successful funding is the Recruiter's Open Intake action and opens Application Intake in the same step. Coin debit, unified `transactions` ledger entry, and `job_postings.interview_slot` update must commit atomically and idempotently. Failed operations leave no partial debit/capacity; retries or duplicates cannot double-charge or allocate capacity twice. PayOS is not involved. `interview_slot` limits CV-approved Candidates eligible for interview, not CV submissions; CV approval does not consume a prepaid slot.
   * **Funded Exactly Once:** A Posting is funded exactly once at 1 coin per slot; there are no top-ups. Repeating the funding with the same count charges nothing; a different count is refused.
@@ -186,3 +186,11 @@ sequenceDiagram
 ## Marketplace Settlement — Decision 26
 
 Backend and UI are on `main` (PRs #155–158, #160 and #163). Formal end-to-end acceptance is tracked in KAN-375. Buyer pays the listed coin price, seller receives the full price, and one buyer-owned avatar is granted atomically with the two wallet updates and existing transaction row. No fee or cash-out. Use current from/to/amount/currency/status/description/idempotency_key; do not add purpose/avatar_listing_id/access_status or purchase tables. Description explains the purchase for humans, not structured product analytics or entitlement restoration. Same-key retry is one-shot; deleting the avatar is not free-restore entitlement. Internal COIN trade is not a PayOS checkout/top-up and must not inflate successful VND revenue reporting. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Marketplace spec]].
+
+---
+
+## Updates 2026-12-06 to 2026-12-07
+
+* **Configurable prices (Decision 28):** practice, avatar-slot, interview-slot and Marketplace min/max prices come from the live Admin settings (defaults 5, 1, 1, 1 and 1,000,000); the UI shows the live value. Coin package (PayOS tier) pricing is still not editable.
+* **PayOS return from the Marketplace (PR #223):** when Add coins returns the buyer to a listing, the order is verified with the same endpoint and banner as Billing and the wallet and history refresh; a repeated callback still credits once.
+* **Deposit mails (Decision 34):** deposit succeeded, failed and cancelled each send a transactional mail; the ledger state never depends on the mail.

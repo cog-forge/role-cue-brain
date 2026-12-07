@@ -199,3 +199,13 @@ Backend and UI are on `main` (PRs #152 and #159). KAN-357 has API acceptance evi
 ## Purchased Avatar Eligibility — Decision 26
 
 A paid Marketplace copy is a distinct avatar row in the buyer's own inventory; existing avatar selection, ownership and posting-locked interviewer rules remain. Model storage resolves through shared `avatar_assets`; a buyer does not gain access to the seller's private avatar row. Seller delist/source deletion does not swap/remove an interviewer already granted to a buyer. No per-use transaction/license-status lookup is introduced. See [[01_Domains/Avatar-Marketplace/Avatar-Marketplace-Spec|Marketplace spec]] (agreed 2026-11-07, implemented 2026-11-16 to 2026-11-18).
+
+---
+
+## Interview Runtime Additions (2026-12-06 to 2026-12-07)
+
+* **Spoken reaction (Decision 30, PR #220):** a short fixed phrase from three pools (`clear`, `probe`, `neutral`) is spoken before the next interviewer turn; it is never stored or graded and is skipped before the first question, after the last answer and on reconnect.
+* **Time limit (Decision 31, PR #230):** recruitment sessions end as `timed_out` when the posting's interview time limit is used up. The clock starts at the first delivered question; an answer in progress is kept; no follow-up or new question is asked after the deadline; only answered questions are graded. `session.sync` carries `time_limit_seconds` and `deadline` and the room shows the remaining time. The job `interview.timed_out_sessions` closes a session whose socket dropped (5 minute grace). End reasons: `completed`, `left`, `abandoned`, `timed_out`.
+* **Own transcript in recruitment (PR #222):** `answer.accepted` carries the stored, trimmed transcript for recruitment too, so the Candidate can check what speech-to-text understood. The answers still go only to the Recruiter.
+* **Flagged practice reports (PR #224):** a flagged Role Profile practice report shows why the session does not count toward Roadmap progress.
+* **Configurable sizes (Decision 28):** core questions per interview, follow-ups per question and the abandoned-session and stale-recording timeouts come from the Admin business settings, with env then code defaults.

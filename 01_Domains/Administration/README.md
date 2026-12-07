@@ -41,12 +41,14 @@ Empower platform administrators with centralized governance tools to enforce acc
   Administrative management of Text-to-Speech (TTS) voice profiles made available during session configuration. Supports viewing voice profiles, fetching new voice profiles from TTS providers (sync), reactivating a voice (`PATCH /admin/voices/{id}/activate`) and deleting obsolete voice profiles.
 * **Financial Audit & Reporting:**
   Administrative oversight of platform revenue. Supports viewing and filtering unified financial transactions (`transactions` table, recording real-money PayOS orders and internal coin movements) and generating revenue reports. Revenue is the sum of the `VND` amounts of successful PayOS top-ups; internal `COIN` movements (practice fees, slot funding, avatar storage, refunds) are not revenue. The transaction list, revenue summary and CSV export accept an optional `date_from`/`date_to` window on `transactions.created_at` (`[date_from, date_to)`, RFC 3339 with an offset; invalid, duplicate or reversed values return 400 `VALIDATION_ERROR`); the list sorts newest first. `/admin/billing` and `/admin/revenue` share a time-window selector (All time by default, Today, Last 7 days, Last 30 days, This month, Custom range) in Vietnam time (UTC+07:00); a custom range covers inclusive calendar days. Responses carry `created_at` in UTC; the CSV adds a `Created At (UTC+07:00)` column. Added in migration 000014 (KAN-191/192/206) (Decision 15).
+* **Business Settings (Decision 28, 2026-12-06):**
+  An Admin edits 11 bounded numbers without a deploy: practice, avatar-slot and interview-slot prices, Marketplace minimum and maximum listing prices, core questions, follow-ups per question, question bank size, minimum questions per Roadmap topic, abandoned-session minutes and stale-recording grace minutes. Append-only versions in `business_settings` with `expected_version` conflict control (`GET/PUT /admin/business-settings`). Fixed and not editable: evaluation weight total, LLM daily budget, avatar quota, retention periods, minimum JD length.
 * **Capabilities Excluded from Frozen Scope:**
   * *Unrestricted Raw LLM System-Prompt Editing:* A general-purpose raw-prompt editor is not authorized by the ratified Interview Behavior Guidelines capability.
   * *LLM Provider Configuration Management:* Provider configuration controls are not included by the guideline decision.
   * *Evaluation Limits:* System rubric-template curation is newly ratified by Decision 24; unrestricted editing of posting weights, private recruiter rubrics and historical candidate scores remains excluded.
   * *Interview Feature Configuration / Runtime Toggles:* System-wide configuration of interview features and runtime toggles is excluded from current scope.
-  * *Coin Package Pricing Administration:* Administrative editing of coin package pricing tiers is excluded from current scope.
+  * *Coin Package Pricing Administration:* Administrative editing of coin package (PayOS tier) pricing is excluded from current scope. (Practice, slot and Marketplace listing prices are editable since Decision 28.)
 
 ---
 
@@ -84,7 +86,7 @@ flowchart TD
 ## 5. Business Rules & Invariants
 
 1. **Admin Scope Boundaries (What Admin Manages vs. Does NOT Manage):**
-   * **Admin DOES manage:** Interview Behavior Guidelines, provider-sourced Voice Profiles (viewing, fetching from provider APIs, deleting), account lock/unlock, job posting moderation, operational session metadata, and payment transaction audits.
+   * **Admin DOES manage:** Interview Behavior Guidelines, business settings (Decision 28), provider-sourced Voice Profiles (viewing, fetching from provider APIs, deleting), account lock/unlock, job posting moderation, operational session metadata, and payment transaction audits.
    * **Admin does NOT manage:** 3D avatar meshes or 3D background presets (which are built-in platform presets).
    * **No Wallets or Avatar Inventories:** Administrators do not hold personal coin wallets or personal avatar inventories.
    * **No Recruitment Recording Access by Inference:** Session operational oversight does not grant Admin access to applicant recruitment audio/video recordings or transcripts, which are private to the owning Recruiter.
@@ -102,7 +104,7 @@ flowchart TD
 6. **Job Posting Publication Gate:**
    Admin reviews submitted Postings with a grading-ready bank and sufficient metric coverage. Approval sets `open` with `interview_slot` unset; the Recruiter's successful funding opens intake. The job board and Apply enforce funding and Recruiter lock rules. Effective equal-split metric defaults remain valid (Decisions 13, 13a and 13b).
 7. **Guideline Authorization & Implementation Boundary:**
-   Only Admin may Configure Interview Behavior Guidelines. This does not grant raw LLM system-prompt editing, administrative overrides of posting weights or historical evaluation results, runtime feature toggles, provider configuration, or pricing administration. Decision 27 defines the bounded fields, versioning and application to new sessions. The Admin UI and API are implemented by PR #128. The registered capability is missing from the active Version 2 Use Case diagram; the formal 62-counted-UC model and IDs remain unchanged pending documentation-team reconciliation ([[00_Project/Actors-and-Capabilities|Actors and Capabilities]]).
+   Only Admin may Configure Interview Behavior Guidelines. This does not grant raw LLM system-prompt editing, administrative overrides of posting weights or historical evaluation results, runtime feature toggles or provider configuration. Prices and sizes are governed separately by Decision 28; recruitment overall scores are never returned to Admin (PR #202). Decision 27 defines the bounded fields, versioning and application to new sessions. The Admin UI and API are implemented by PR #128. The registered capability is missing from the active Version 2 Use Case diagram; the formal 62-counted-UC model and IDs remain unchanged pending documentation-team reconciliation ([[00_Project/Actors-and-Capabilities|Actors and Capabilities]]).
 
 ---
 
